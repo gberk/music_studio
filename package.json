@@ -1,0 +1,37 @@
+{
+  "name": "riffraft",
+  "version": "1.0.0",
+  "description": "Headless, CLI-first music practice tool for guitarists.",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "rr": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "music",
+    "guitar",
+    "practice",
+    "cli"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@types/node": "^25.3.0",
+    "commander": "^14.0.3",
+    "fs-extra": "^11.3.3",
+    "gray-matter": "^4.0.3",
+    "handlebars": "^4.7.8",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/fs-extra": "^11.0.4"
+  }
+}
+
