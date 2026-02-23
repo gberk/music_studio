@@ -51,6 +51,21 @@ vault
   });
 
 vault
+  .command('migrate')
+  .description('Migrate all Song notes from nested to flat frontmatter schema')
+  .option('--dry-run', 'Print diffs without writing any files')
+  .action(async (options) => {
+    const config = await loadConfig();
+    if (!config || !config.vaultPath) {
+      process.stderr.write('error: No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+    const manager = new VaultManager(config.vaultPath);
+    const failures = await manager.migrateSongs(options.dryRun ?? false);
+    process.exit(failures > 0 ? 1 : 0);
+  });
+
+vault
   .command('session')
   .description('Create or open today\'s practice session')
   .action(async () => {
@@ -174,15 +189,11 @@ audio
 
     // 5. Update Vault
     await vault.updateSongFrontmatter(songPath, {
-      meta: {
-        bpm: analysis.bpm,
-        key: analysis.key,
-      },
-      files: {
-        full_mix: inputFile,
-        backing: backingPath,
-        stems_dir: stemsDir,
-      },
+      bpm: analysis.bpm,
+      key: analysis.key,
+      full_mix: inputFile,
+      backing: backingPath,
+      stems_dir: stemsDir,
     });
 
     console.log(`Processing complete for "${songTitle}". Backing track ready.`);
@@ -205,8 +216,9 @@ audio
 
     for (const song of songs) {
         const { data, path: songPath } = song;
-        const link = data.link || data.meta?.link;
-        const hasBacking = data.files?.backing && await fs.pathExists(data.files.backing);
+        const link = data.link as string | undefined;
+        const backingPath_ = data.backing as string | undefined;
+        const hasBacking = backingPath_ && await fs.pathExists(backingPath_);
 
         if (link && !hasBacking) {
             console.log(`Syncing "${data.title}" from ${link}...`);
@@ -217,8 +229,11 @@ audio
                 const backingPath = await audio.mix(stemsDir, ['guitar', 'vocals']);
 
                 await vault.updateSongFrontmatter(songPath, {
-                  meta: { bpm: analysis.bpm, key: analysis.key },
-                  files: { full_mix: inputFile, backing: backingPath, stems_dir: stemsDir },
+                  bpm: analysis.bpm,
+                  key: analysis.key,
+                  full_mix: inputFile,
+                  backing: backingPath,
+                  stems_dir: stemsDir,
                 });
                 console.log(`✅ Finished syncing "${data.title}"`);
             } catch (err) {
