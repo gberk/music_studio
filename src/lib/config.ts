@@ -8,6 +8,7 @@ export interface Config {
   openaiApiKey?: string;
   demucsPath?: string;
   ffmpegPath?: string;
+  pythonPath?: string;
 }
 
 const GLOBAL_CONFIG_DIR = path.join(os.homedir(), '.config', 'riffraft');

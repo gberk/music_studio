@@ -2,13 +2,9 @@
 import { Command } from 'commander';
 import fs from 'fs-extra';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { VaultManager } from './lib/vault.js';
 import { AudioManager } from './lib/audio.js';
 import { loadConfig, saveConfig } from './lib/config.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const program = new Command();
 
@@ -28,7 +24,7 @@ vault
     console.log(`Initializing vault at ${absolutePath}...`);
     const manager = new VaultManager(absolutePath);
     await manager.initialize();
-    
+
     const config = (await loadConfig()) || { vaultPath: '' };
     config.vaultPath = absolutePath;
     await saveConfig(config);
@@ -69,7 +65,7 @@ const configCmd = program.command('config').description('Configure RiffRaft sett
 
 configCmd
   .command('set <key> <value>')
-  .description('Set a configuration value (e.g., demucsPath, ffmpegPath)')
+  .description('Set a configuration value (e.g., demucsPath, ffmpegPath, pythonPath)')
   .action(async (key, value) => {
     const config = (await loadConfig()) || { vaultPath: '' };
     (config as any)[key] = value;
@@ -131,6 +127,30 @@ audio
   });
 
 audio
+  .command('analyze <filePath>')
+  .description('Detect BPM and musical key of an audio file using librosa')
+  .option('--json', 'Output result as JSON to stdout')
+  .action(async (filePath: string, options: { json?: boolean }) => {
+    const absolutePath = path.resolve(filePath);
+
+    if (!(await fs.pathExists(absolutePath))) {
+      process.stderr.write(`Error: File not found: ${absolutePath}\n`);
+      process.exit(1);
+    }
+
+    const config = await loadConfig();
+    const manager = new AudioManager({ vaultPath: config?.vaultPath ?? '', ...config });
+
+    const result = await manager.analyze(absolutePath);
+
+    if (options.json) {
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } else {
+      process.stdout.write(`BPM: ${result.bpm}, Key: ${result.key}\n`);
+    }
+  });
+
+audio
   .command('process <songTitle>')
   .option('-f, --file <path>', 'Input audio file or URL')
   .option('-m, --model <model>', 'Demucs model: "4-stem" or "6-stem"', '6-stem')
@@ -142,10 +162,10 @@ audio
       console.error('No configuration found. Run "rr vault init <path>" first.');
       process.exit(1);
     }
-    const vault = new VaultManager(config.vaultPath);
-    const audio = new AudioManager(config);
+    const vaultMgr = new VaultManager(config.vaultPath);
+    const audioMgr = new AudioManager(config);
 
-    const songPath = await vault.getSongPath(songTitle);
+    const songPath = await vaultMgr.getSongPath(songTitle);
     if (!songPath) {
       console.error(`Song "${songTitle}" not found in vault.`);
       process.exit(1);
@@ -157,32 +177,18 @@ audio
       process.exit(1);
     }
 
-    // 1. Download if URL
     if (inputFile.startsWith('http')) {
-      inputFile = await audio.download(inputFile);
+      inputFile = await audioMgr.download(inputFile);
     }
 
-    // 2. Split
-    const stemsDir = await audio.split(inputFile, options.model as any);
-    
-    // 3. Analyze
-    const analysis = await audio.analyze(inputFile);
-
-    // 4. Mix
+    const stemsDir = await audioMgr.split(inputFile, options.model as any);
+    const analysis = await audioMgr.analyze(inputFile);
     const mutes = options.mute.split(',');
-    const backingPath = await audio.mix(stemsDir, mutes);
+    const backingPath = await audioMgr.mix(stemsDir, mutes);
 
-    // 5. Update Vault
-    await vault.updateSongFrontmatter(songPath, {
-      meta: {
-        bpm: analysis.bpm,
-        key: analysis.key,
-      },
-      files: {
-        full_mix: inputFile,
-        backing: backingPath,
-        stems_dir: stemsDir,
-      },
+    await vaultMgr.updateSongFrontmatter(songPath, {
+      meta: { bpm: analysis.bpm, key: analysis.key },
+      files: { full_mix: inputFile, backing: backingPath, stems_dir: stemsDir },
     });
 
     console.log(`Processing complete for "${songTitle}". Backing track ready.`);
@@ -197,10 +203,10 @@ audio
       console.error('No configuration found. Run "rr vault init <path>" first.');
       process.exit(1);
     }
-    const vault = new VaultManager(config.vaultPath);
-    const audio = new AudioManager(config);
+    const vaultMgr = new VaultManager(config.vaultPath);
+    const audioMgr = new AudioManager(config);
 
-    const songs = await vault.listSongs();
+    const songs = await vaultMgr.listSongs();
     console.log(`Found ${songs.length} songs. Checking for sync needs...`);
 
     for (const song of songs) {
@@ -211,12 +217,12 @@ audio
         if (link && !hasBacking) {
             console.log(`Syncing "${data.title}" from ${link}...`);
             try {
-                const inputFile = await audio.download(link);
-                const stemsDir = await audio.split(inputFile, '6-stem');
-                const analysis = await audio.analyze(inputFile);
-                const backingPath = await audio.mix(stemsDir, ['guitar', 'vocals']);
+                const inputFile = await audioMgr.download(link);
+                const stemsDir = await audioMgr.split(inputFile, '6-stem');
+                const analysis = await audioMgr.analyze(inputFile);
+                const backingPath = await audioMgr.mix(stemsDir, ['guitar', 'vocals']);
 
-                await vault.updateSongFrontmatter(songPath, {
+                await vaultMgr.updateSongFrontmatter(songPath, {
                   meta: { bpm: analysis.bpm, key: analysis.key },
                   files: { full_mix: inputFile, backing: backingPath, stems_dir: stemsDir },
                 });
