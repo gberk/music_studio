@@ -28,3 +28,13 @@ Thumbs.db
 # Temporary / Test Vaults
 test-vault/
 tmp/
+
+# Specs are managed in the Baton Obsidian vault
+spec/
+
+# AI Tool Config
+.gemini/
+
+# Old skill format (superseded by .claude/skills/)
+riffraft-skill.skill
+riffraft-skill/

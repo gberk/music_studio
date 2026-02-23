@@ -4,8 +4,10 @@ import os from 'os';
 
 export interface Config {
   vaultPath: string;
-  heasdrushIp?: string;
+  headrushIp?: string;
   openaiApiKey?: string;
+  demucsPath?: string;
+  ffmpegPath?: string;
 }
 
 const GLOBAL_CONFIG_DIR = path.join(os.homedir(), '.config', 'riffraft');

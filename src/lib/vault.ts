@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import matter from 'gray-matter';
 import Handlebars from 'handlebars';
+import yaml from 'js-yaml';
 
 export class VaultManager {
   private vaultPath: string;
@@ -100,6 +101,49 @@ snapshot:
     const filePath = path.join(this.vaultPath, 'Songs', fileName);
     await fs.writeFile(filePath, content);
     return filePath;
+  }
+
+  async listSongs(): Promise<{ path: string, data: any }[]> {
+    const songsDir = path.join(this.vaultPath, 'Songs');
+    const files = await fs.readdir(songsDir);
+    const songs = [];
+
+    for (const file of files) {
+      if (file.endsWith('.md')) {
+          const filePath = path.join(songsDir, file);
+          const data = await this.getSongFrontmatter(filePath);
+          songs.push({ path: filePath, data });
+      }
+    }
+    return songs;
+  }
+
+  async getSongPath(title: string): Promise<string | null> {
+    const fileName = `${title.replace(/[^a-z0-9]/gi, '_')}.md`;
+    const filePath = path.join(this.vaultPath, 'Songs', fileName);
+    if (await fs.pathExists(filePath)) {
+      return filePath;
+    }
+    return null;
+  }
+
+  async getSongFrontmatter(filePath: string): Promise<any> {
+    const content = await fs.readFile(filePath, 'utf-8');
+    const { data } = matter(content);
+    return data;
+  }
+
+  async updateSongFrontmatter(filePath: string, updates: any) {
+    const content = await fs.readFile(filePath, 'utf-8');
+    const parsed = matter(content);
+    const newData = { ...parsed.data, ...updates };
+    
+    // Merge nested meta/files if they exist
+    if (updates.meta) newData.meta = { ...parsed.data.meta, ...updates.meta };
+    if (updates.files) newData.files = { ...parsed.data.files, ...updates.files };
+
+    const newFileContent = matter.stringify(parsed.content, newData);
+    await fs.writeFile(filePath, newFileContent);
   }
 
   async createSession() {
