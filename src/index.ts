@@ -51,6 +51,21 @@ vault
   });
 
 vault
+  .command('migrate')
+  .description('Migrate all Song notes from nested to flat frontmatter schema')
+  .option('--dry-run', 'Print diffs without writing any files')
+  .action(async (options) => {
+    const config = await loadConfig();
+    if (!config || !config.vaultPath) {
+      process.stderr.write('error: No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+    const manager = new VaultManager(config.vaultPath);
+    const failures = await manager.migrateSongs(options.dryRun ?? false);
+    process.exit(failures > 0 ? 1 : 0);
+  });
+
+vault
   .command('session')
   .description("Create or open today's practice session")
   .action(async () => {
