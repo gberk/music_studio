@@ -1,0 +1,257 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import net from 'net';
+import os from 'os';
+import path from 'path';
+import fs from 'fs-extra';
+import matter from 'gray-matter';
+
+import {
+  sendIpcCommand,
+  resolveSongAudioPath,
+  readSongFrontmatter,
+  writeSessionSnapshot,
+  type SongFrontmatter,
+  type SessionSnapshot,
+} from './playback.js';
+
+// ─── IPC Socket Tests ─────────────────────────────────────────────────────────
+
+describe('sendIpcCommand', () => {
+  let server: net.Server;
+  let socketPath: string;
+
+  beforeEach(async () => {
+    socketPath = path.join(os.tmpdir(), `riffraft-test-${process.pid}-${Date.now()}.sock`);
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => {
+      if (server?.listening) server.close(() => resolve());
+      else resolve();
+    });
+    await fs.remove(socketPath).catch(() => {});
+  });
+
+  it('sends the correct JSON command and resolves with data', async () => {
+    const received: string[] = [];
+
+    server = net.createServer((socket) => {
+      socket.on('data', (chunk) => {
+        received.push(chunk.toString());
+        // Respond with a success payload
+        socket.write(JSON.stringify({ error: 'success', data: 42 }) + '\n');
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+
+    const result = await sendIpcCommand(socketPath, ['get_property', 'time-pos']);
+
+    expect(result).toBe(42);
+    expect(received).toHaveLength(1);
+    const sent = JSON.parse(received[0].trim());
+    expect(sent).toEqual({ command: ['get_property', 'time-pos'] });
+  });
+
+  it('sends set_property command with correct payload', async () => {
+    const received: string[] = [];
+
+    server = net.createServer((socket) => {
+      socket.on('data', (chunk) => {
+        received.push(chunk.toString());
+        socket.write(JSON.stringify({ error: 'success', data: null }) + '\n');
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+
+    await sendIpcCommand(socketPath, ['set_property', 'speed', 0.8]);
+
+    const sent = JSON.parse(received[0].trim());
+    expect(sent).toEqual({ command: ['set_property', 'speed', 0.8] });
+  });
+
+  it('rejects when socket does not exist (mpv not running)', async () => {
+    await expect(
+      sendIpcCommand('/tmp/nonexistent-riffraft-test.sock', ['get_property', 'time-pos']),
+    ).rejects.toThrow('mpv is not running');
+  });
+
+  it('rejects on mpv IPC error response', async () => {
+    server = net.createServer((socket) => {
+      socket.on('data', () => {
+        socket.write(JSON.stringify({ error: 'property unavailable' }) + '\n');
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+
+    await expect(
+      sendIpcCommand(socketPath, ['get_property', 'no-such-prop']),
+    ).rejects.toThrow('mpv IPC error: property unavailable');
+  });
+});
+
+// ─── Vault Path Resolution Tests ─────────────────────────────────────────────
+
+describe('resolveSongAudioPath', () => {
+  it('returns backing when set', () => {
+    const fm: SongFrontmatter = { files: { backing: '/audio/neon_backing.mp3', full_mix: '/audio/neon_full.mp3' } };
+    expect(resolveSongAudioPath(fm)).toBe('/audio/neon_backing.mp3');
+  });
+
+  it('falls back to full_mix when backing is empty', () => {
+    const fm: SongFrontmatter = { files: { backing: '', full_mix: '/audio/neon_full.mp3' } };
+    expect(resolveSongAudioPath(fm)).toBe('/audio/neon_full.mp3');
+  });
+
+  it('falls back to full_mix when backing is whitespace', () => {
+    const fm: SongFrontmatter = { files: { backing: '   ', full_mix: '/audio/neon_full.mp3' } };
+    expect(resolveSongAudioPath(fm)).toBe('/audio/neon_full.mp3');
+  });
+
+  it('returns null when both fields are empty', () => {
+    const fm: SongFrontmatter = { files: { backing: '', full_mix: '' } };
+    expect(resolveSongAudioPath(fm)).toBeNull();
+  });
+
+  it('returns null when files is absent', () => {
+    const fm: SongFrontmatter = {};
+    expect(resolveSongAudioPath(fm)).toBeNull();
+  });
+});
+
+describe('readSongFrontmatter', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'riffraft-vault-'));
+    await fs.ensureDir(path.join(tmpDir, 'Songs'));
+  });
+
+  afterEach(async () => {
+    await fs.remove(tmpDir);
+  });
+
+  it('reads frontmatter from a matching song file', async () => {
+    const content = matter.stringify('# Neon', {
+      title: 'Neon',
+      files: { backing: 'Assets/Audio/neon_backing.mp3', full_mix: '' },
+    });
+    await fs.writeFile(path.join(tmpDir, 'Songs', 'Neon.md'), content);
+
+    const result = await readSongFrontmatter(tmpDir, 'Neon');
+    expect(result).not.toBeNull();
+    expect(result!.frontmatter.title).toBe('Neon');
+    expect(result!.frontmatter.files?.backing).toBe('Assets/Audio/neon_backing.mp3');
+  });
+
+  it('matches song title case-insensitively', async () => {
+    const content = matter.stringify('# Neon', { title: 'Neon', files: { backing: 'file.mp3' } });
+    await fs.writeFile(path.join(tmpDir, 'Songs', 'Neon.md'), content);
+
+    const result = await readSongFrontmatter(tmpDir, 'neon');
+    expect(result).not.toBeNull();
+  });
+
+  it('returns null when song does not exist', async () => {
+    const result = await readSongFrontmatter(tmpDir, 'Nonexistent Song');
+    expect(result).toBeNull();
+  });
+});
+
+// ─── Session Snapshot Serialization Tests ─────────────────────────────────────
+
+describe('writeSessionSnapshot', () => {
+  let tmpDir: string;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'riffraft-sessions-'));
+    await fs.ensureDir(path.join(tmpDir, 'Sessions'));
+  });
+
+  afterEach(async () => {
+    await fs.remove(tmpDir);
+  });
+
+  it('creates a new session file and writes the snapshot', async () => {
+    const snapshot: SessionSnapshot = {
+      active_song: 'Neon',
+      playback_pos: 145.5,
+      speed_percent: 80,
+      transpose_semitones: 1,
+      loop_points: [30.0, 45.0],
+    };
+
+    await writeSessionSnapshot(tmpDir, snapshot);
+
+    const date = new Date().toISOString().split('T')[0];
+    const filePath = path.join(tmpDir, 'Sessions', `${date}.md`);
+    expect(await fs.pathExists(filePath)).toBe(true);
+
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = matter(raw);
+
+    expect(parsed.data.snapshot.active_song).toBe('[[Neon]]');
+    expect(parsed.data.snapshot.playback_pos).toBe(145.5);
+    expect(parsed.data.snapshot.speed_percent).toBe(80);
+    expect(parsed.data.snapshot.transpose_semitones).toBe(1);
+    expect(parsed.data.snapshot.loop_points).toEqual([30.0, 45.0]);
+  });
+
+  it('updates an existing session file without clobbering other frontmatter', async () => {
+    const date = new Date().toISOString().split('T')[0];
+    const filePath = path.join(tmpDir, 'Sessions', `${date}.md`);
+
+    const existing = matter.stringify('# Practice Log', {
+      type: 'session',
+      date,
+      status: 'active',
+      snapshot: {
+        active_song: '',
+        playback_pos: 0,
+        speed_percent: 100,
+        transpose_semitones: 0,
+        loop_points: [],
+      },
+    });
+    await fs.writeFile(filePath, existing);
+
+    const snapshot: SessionSnapshot = {
+      active_song: 'Comfortably Numb',
+      playback_pos: 200.0,
+      speed_percent: 90,
+      transpose_semitones: -1,
+      loop_points: [],
+    };
+
+    await writeSessionSnapshot(tmpDir, snapshot);
+
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = matter(raw);
+
+    // Snapshot updated
+    expect(parsed.data.snapshot.active_song).toBe('[[Comfortably Numb]]');
+    expect(parsed.data.snapshot.playback_pos).toBe(200.0);
+    // Other frontmatter preserved
+    expect(parsed.data.type).toBe('session');
+    expect(parsed.data.status).toBe('active');
+  });
+
+  it('stores empty loop_points as an empty array', async () => {
+    const snapshot: SessionSnapshot = {
+      active_song: 'Test',
+      playback_pos: 0,
+      speed_percent: 100,
+      transpose_semitones: 0,
+      loop_points: [],
+    };
+
+    await writeSessionSnapshot(tmpDir, snapshot);
+
+    const date = new Date().toISOString().split('T')[0];
+    const raw = await fs.readFile(path.join(tmpDir, 'Sessions', `${date}.md`), 'utf-8');
+    const parsed = matter(raw);
+    expect(parsed.data.snapshot.loop_points).toEqual([]);
+  });
+});
