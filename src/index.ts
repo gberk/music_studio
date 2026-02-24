@@ -2,13 +2,9 @@
 import { Command } from 'commander';
 import fs from 'fs-extra';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { VaultManager } from './lib/vault.js';
 import { AudioManager } from './lib/audio.js';
 import { loadConfig, saveConfig } from './lib/config.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const program = new Command();
 
@@ -84,7 +80,7 @@ const configCmd = program.command('config').description('Configure RiffRaft sett
 
 configCmd
   .command('set <key> <value>')
-  .description('Set a configuration value (e.g., demucsPath, ffmpegPath)')
+  .description('Set a configuration value (e.g., demucsPath, ffmpegPath, pythonPath)')
   .action(async (key, value) => {
     const config = (await loadConfig()) || { vaultPath: '' };
     (config as unknown as Record<string, unknown>)[key] = value;
@@ -150,6 +146,30 @@ audio
   });
 
 audio
+  .command('analyze <filePath>')
+  .description('Detect BPM and musical key of an audio file using librosa')
+  .option('--json', 'Output result as JSON to stdout')
+  .action(async (filePath: string, options: { json?: boolean }) => {
+    const absolutePath = path.resolve(filePath);
+
+    if (!(await fs.pathExists(absolutePath))) {
+      process.stderr.write(`Error: File not found: ${absolutePath}\n`);
+      process.exit(1);
+    }
+
+    const config = await loadConfig();
+    const manager = new AudioManager({ vaultPath: config?.vaultPath ?? '', ...config });
+
+    const result = await manager.analyze(absolutePath);
+
+    if (options.json) {
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } else {
+      process.stdout.write(`BPM: ${result.bpm}, Key: ${result.key}\n`);
+    }
+  });
+
+audio
   .command('process <songTitle>')
   .option('-f, --file <path>', 'Input audio file or URL')
   .option('-m, --model <model>', 'Demucs model: "4-stem" or "6-stem"', '6-stem')
@@ -177,7 +197,6 @@ audio
       process.exit(1);
     }
 
-    // 1. Download if URL
     if (inputFile.startsWith('http')) {
       inputFile = await audioMgr.download(inputFile, songTitle);
     }

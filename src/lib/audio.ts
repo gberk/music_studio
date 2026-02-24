@@ -1,8 +1,17 @@
 import { spawn } from 'child_process';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import fs from 'fs-extra';
 import matter from 'gray-matter';
 import { Config } from './config.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export interface AnalysisResult {
+  bpm: number;
+  key: string;
+}
 
 /**
  * Returns a filesystem-safe version of a song title.
@@ -19,11 +28,13 @@ export class AudioManager {
   private vaultPath: string;
   private demucsPath: string;
   private ffmpegPath: string;
+  private pythonPath: string;
 
   constructor(config: Config) {
     this.vaultPath = config.vaultPath;
     this.demucsPath = config.demucsPath || 'demucs';
     this.ffmpegPath = config.ffmpegPath || 'ffmpeg';
+    this.pythonPath = config.pythonPath || 'python3';
   }
 
   /**
@@ -168,9 +179,59 @@ export class AudioManager {
     return outputPath;
   }
 
-  async analyze(filePath: string): Promise<{ bpm: number; key: string }> {
-    process.stderr.write(`Analyzing ${filePath} for BPM and Key...\n`);
-    return { bpm: 120, key: 'C Major' };
+  async analyze(filePath: string): Promise<AnalysisResult> {
+    const scriptPath = path.resolve(__dirname, '..', '..', 'scripts', 'analyze.py');
+
+    process.stderr.write('Analyzing...\n');
+
+    return new Promise<AnalysisResult>((resolve) => {
+      let stdout = '';
+      let stderr = '';
+
+      const proc = spawn(this.pythonPath, [scriptPath, filePath], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      proc.stdout.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+
+      proc.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+
+      proc.on('error', (err: NodeJS.ErrnoException) => {
+        if (err.code === 'ENOENT') {
+          process.stderr.write(
+            `Warning: Python binary '${this.pythonPath}' not found. Install librosa with: pip install librosa numpy\n`,
+          );
+        } else {
+          process.stderr.write(`Warning: Failed to spawn Python: ${err.message}\n`);
+        }
+        resolve({ bpm: 0, key: 'Unknown' });
+      });
+
+      proc.on('close', (code: number | null) => {
+        if (code !== 0) {
+          if (stderr.trim()) {
+            process.stderr.write(`Warning: analyze.py stderr: ${stderr.trim()}\n`);
+          }
+          process.stderr.write(
+            `Warning: Python analysis failed (exit code ${code}). Returning defaults.\n`,
+          );
+          resolve({ bpm: 0, key: 'Unknown' });
+          return;
+        }
+
+        try {
+          const result = JSON.parse(stdout.trim()) as AnalysisResult;
+          resolve(result);
+        } catch {
+          process.stderr.write(`Warning: Could not parse Python output: ${stdout.trim()}\n`);
+          resolve({ bpm: 0, key: 'Unknown' });
+        }
+      });
+    });
   }
 
   /**
