@@ -227,8 +227,8 @@ audio
 
     for (const song of songs) {
       const { data, path: songPath } = song;
-      const link: string | undefined = data.link ?? data.meta?.link;
-      const backingRel: string | undefined = data.backing ?? data.files?.backing;
+      const link = (data.link ?? (data.meta as Record<string, unknown>)?.link) as string | undefined;
+      const backingRel = (data.backing ?? (data.files as Record<string, unknown>)?.backing) as string | undefined;
       const backingAbs = backingRel
         ? path.resolve(config.vaultPath, backingRel)
         : undefined;
@@ -237,8 +237,8 @@ audio
       if (link && !hasBacking) {
         process.stderr.write(`Syncing "${data.title}" from ${link}...\n`);
         try {
-          const inputFile = await audioMgr.download(link, data.title);
-          const stemsDir = await audioMgr.split(inputFile, data.title, '6-stem');
+          const inputFile = await audioMgr.download(link, data.title as string);
+          const stemsDir = await audioMgr.split(inputFile, data.title as string, '6-stem');
           const analysis = await audioMgr.analyze(inputFile);
           const backingPath = await audioMgr.mix(stemsDir, ['guitar', 'vocals']);
 
