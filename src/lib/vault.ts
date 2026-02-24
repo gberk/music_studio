@@ -233,7 +233,21 @@ snapshot:
   async updateSongFrontmatter(filePath: string, updates: Record<string, unknown>) {
     const content = await fs.readFile(filePath, 'utf-8');
     const parsed = matter(content);
-    const newData = { ...parsed.data, ...updates };
+    const newData: Record<string, unknown> = { ...parsed.data, ...updates };
+
+    // Deep-merge nested meta object
+    if (updates.meta && typeof updates.meta === 'object') {
+      newData.meta = {
+        ...(typeof parsed.data.meta === 'object' ? parsed.data.meta : {}),
+        ...updates.meta,
+      };
+    }
+
+    // If flat audio keys are being written, remove the old nested files object
+    const flatAudioKeys = ['full_mix', 'backing', 'stems_dir'];
+    if (flatAudioKeys.some((k) => k in updates)) {
+      delete newData.files;
+    }
 
     const newFileContent = matter.stringify(parsed.content, newData);
     await fs.writeFile(filePath, newFileContent);
