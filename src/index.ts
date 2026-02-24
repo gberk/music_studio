@@ -121,8 +121,9 @@ audio
   });
 
 // Playback Group
+const playback = program.command('playback').description('Playback controls (MPV IPC: play, pause, seek, speed, pitch, loop)');
 
-program
+playback
   .command('play <songTitle>')
   .description('Load and start playback of a song from the vault')
   .option('--rig <rigName>', 'Override preferred rig for this session')
@@ -140,7 +141,7 @@ program
     });
   });
 
-program
+playback
   .command('pause')
   .description('Toggle pause/resume')
   .action(async () => {
@@ -150,7 +151,7 @@ program
     });
   });
 
-program
+playback
   .command('seek <seconds>')
   .description('Seek to position: relative (+10, -5) or absolute (145.5)')
   .action(async (secondsStr: string) => {
@@ -167,7 +168,7 @@ program
     });
   });
 
-program
+playback
   .command('speed <speed>')
   .description('Set playback speed (0.5–2.0, time-stretch without pitch change)')
   .action(async (speedStr: string) => {
@@ -182,7 +183,7 @@ program
     });
   });
 
-program
+playback
   .command('pitch <semitones>')
   .description('Transpose playback in semitones (-12 to 12)')
   .action(async (semitonesStr: string) => {
@@ -197,7 +198,7 @@ program
     });
   });
 
-program
+playback
   .command('loop <point>')
   .description('Set A-B loop points: "a" (set start), "b" (set end + begin loop), "clear" (disable)')
   .action(async (point: string) => {
@@ -213,7 +214,7 @@ program
     }
   });
 
-program
+playback
   .command('stop')
   .description('Stop playback and quit mpv')
   .action(async () => {
@@ -223,7 +224,7 @@ program
     });
   });
 
-program
+playback
   .command('status')
   .description('Show current playback status (track, position, speed, loop points)')
   .option('--json', 'Output JSON on stdout')

@@ -64,7 +64,7 @@ export function sendIpcCommand(
 
     client.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code === 'ENOENT' || err.code === 'ECONNREFUSED') {
-        reject(new Error('mpv is not running. Start playback with: rr play <songTitle>'));
+        reject(new Error('mpv is not running. Start playback with: rr playback play <songTitle>'));
       } else {
         reject(err);
       }

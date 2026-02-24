@@ -74,7 +74,7 @@ describe('sendIpcCommand', () => {
   it('rejects when socket does not exist (mpv not running)', async () => {
     await expect(
       sendIpcCommand('/tmp/nonexistent-riffraft-test.sock', ['get_property', 'time-pos']),
-    ).rejects.toThrow('mpv is not running');
+    ).rejects.toThrow('mpv is not running. Start playback with: rr playback play <songTitle>');
   });
 
   it('rejects on mpv IPC error response', async () => {
