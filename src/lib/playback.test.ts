@@ -10,6 +10,7 @@ import {
   resolveSongAudioPath,
   readSongFrontmatter,
   writeSessionSnapshot,
+  cmdLoop,
   type SongFrontmatter,
   type SessionSnapshot,
 } from './playback.js';
@@ -197,7 +198,8 @@ describe('writeSessionSnapshot', () => {
       playback_pos: 145.5,
       speed_percent: 80,
       transpose_semitones: 1,
-      loop_points: [30.0, 45.0],
+      loop_a: 30.0,
+      loop_b: 45.0,
     };
 
     await writeSessionSnapshot(tmpDir, snapshot);
@@ -209,11 +211,12 @@ describe('writeSessionSnapshot', () => {
     const raw = await fs.readFile(filePath, 'utf-8');
     const parsed = matter(raw);
 
-    expect(parsed.data.snapshot.active_song).toBe('[[Neon]]');
-    expect(parsed.data.snapshot.playback_pos).toBe(145.5);
-    expect(parsed.data.snapshot.speed_percent).toBe(80);
-    expect(parsed.data.snapshot.transpose_semitones).toBe(1);
-    expect(parsed.data.snapshot.loop_points).toEqual([30.0, 45.0]);
+    expect(parsed.data.active_song).toBe('[[Neon]]');
+    expect(parsed.data.playback_pos).toBe(145.5);
+    expect(parsed.data.speed_percent).toBe(80);
+    expect(parsed.data.transpose_semitones).toBe(1);
+    expect(parsed.data.loop_a).toBe(30.0);
+    expect(parsed.data.loop_b).toBe(45.0);
   });
 
   it('updates an existing session file without clobbering other frontmatter', async () => {
@@ -224,13 +227,12 @@ describe('writeSessionSnapshot', () => {
       type: 'session',
       date,
       status: 'active',
-      snapshot: {
-        active_song: '',
-        playback_pos: 0,
-        speed_percent: 100,
-        transpose_semitones: 0,
-        loop_points: [],
-      },
+      active_song: '',
+      playback_pos: 0,
+      speed_percent: 100,
+      transpose_semitones: 0,
+      loop_a: null,
+      loop_b: null,
     });
     await fs.writeFile(filePath, existing);
 
@@ -239,7 +241,8 @@ describe('writeSessionSnapshot', () => {
       playback_pos: 200.0,
       speed_percent: 90,
       transpose_semitones: -1,
-      loop_points: [],
+      loop_a: null,
+      loop_b: null,
     };
 
     await writeSessionSnapshot(tmpDir, snapshot);
@@ -247,28 +250,27 @@ describe('writeSessionSnapshot', () => {
     const raw = await fs.readFile(filePath, 'utf-8');
     const parsed = matter(raw);
 
-    // Snapshot updated
-    expect(parsed.data.snapshot.active_song).toBe('[[Comfortably Numb]]');
-    expect(parsed.data.snapshot.playback_pos).toBe(200.0);
+    // Snapshot updated (flat keys)
+    expect(parsed.data.active_song).toBe('[[Comfortably Numb]]');
+    expect(parsed.data.playback_pos).toBe(200.0);
     // Other frontmatter preserved
     expect(parsed.data.type).toBe('session');
     expect(parsed.data.status).toBe('active');
   });
 
-  it('merges snapshot without dropping existing snapshot fields (e.g. active_rig)', async () => {
+  it('preserves existing flat fields not managed by writeSessionSnapshot (e.g. active_rig)', async () => {
     const date = new Date().toISOString().split('T')[0];
     const filePath = path.join(tmpDir, 'Sessions', `${date}.md`);
 
     const existing = matter.stringify('# Practice Log', {
       type: 'session',
-      snapshot: {
-        active_song: '',
-        playback_pos: 0,
-        speed_percent: 100,
-        transpose_semitones: 0,
-        loop_points: [],
-        active_rig: 'Fuzz',
-      },
+      active_song: '',
+      playback_pos: 0,
+      speed_percent: 100,
+      transpose_semitones: 0,
+      loop_a: null,
+      loop_b: null,
+      active_rig: 'Fuzz',
     });
     await fs.writeFile(filePath, existing);
 
@@ -277,22 +279,25 @@ describe('writeSessionSnapshot', () => {
       playback_pos: 10,
       speed_percent: 80,
       transpose_semitones: 0,
-      loop_points: [],
+      loop_a: null,
+      loop_b: null,
     });
 
     const raw = await fs.readFile(filePath, 'utf-8');
     const parsed = matter(raw);
-    expect(parsed.data.snapshot.active_rig).toBe('Fuzz');
-    expect(parsed.data.snapshot.active_song).toBe('[[Neon]]');
+    // active_rig preserved (not touched by writeSessionSnapshot)
+    expect(parsed.data.active_rig).toBe('Fuzz');
+    expect(parsed.data.active_song).toBe('[[Neon]]');
   });
 
-  it('stores empty loop_points as an empty array', async () => {
+  it('stores null loop_a and loop_b when not set', async () => {
     const snapshot: SessionSnapshot = {
       active_song: 'Test',
       playback_pos: 0,
       speed_percent: 100,
       transpose_semitones: 0,
-      loop_points: [],
+      loop_a: null,
+      loop_b: null,
     };
 
     await writeSessionSnapshot(tmpDir, snapshot);
@@ -300,6 +305,49 @@ describe('writeSessionSnapshot', () => {
     const date = new Date().toISOString().split('T')[0];
     const raw = await fs.readFile(path.join(tmpDir, 'Sessions', `${date}.md`), 'utf-8');
     const parsed = matter(raw);
-    expect(parsed.data.snapshot.loop_points).toEqual([]);
+    expect(parsed.data.loop_a).toBeNull();
+    expect(parsed.data.loop_b).toBeNull();
+  });
+});
+
+// ─── cmdLoop Tests ─────────────────────────────────────────────────────────────
+
+describe('cmdLoop', () => {
+  let server: net.Server;
+  let socketPath: string;
+  let received: string[];
+
+  beforeEach(async () => {
+    socketPath = path.join(os.tmpdir(), `riffraft-test-${process.pid}-${Date.now()}.sock`);
+    received = [];
+    server = net.createServer((socket) => {
+      socket.on('data', (chunk) => {
+        received.push(chunk.toString().trim());
+        socket.write(JSON.stringify({ error: 'success', data: null }) + '\n');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => {
+      if (server?.listening) server.close(() => resolve());
+      else resolve();
+    });
+    await fs.remove(socketPath).catch(() => {});
+  });
+
+  it('sends ab-loop-a, ab-loop-b, and ab-loop-count=inf in order', async () => {
+    await cmdLoop(30.0, 45.0, socketPath);
+
+    expect(received).toHaveLength(3);
+    expect(JSON.parse(received[0])).toEqual({ command: ['set_property', 'ab-loop-a', 30.0] });
+    expect(JSON.parse(received[1])).toEqual({ command: ['set_property', 'ab-loop-b', 45.0] });
+    expect(JSON.parse(received[2])).toEqual({ command: ['set_property', 'ab-loop-count', 'inf'] });
+  });
+
+  it('rejects when mpv is not running', async () => {
+    const deadSocket = path.join(os.tmpdir(), `riffraft-test-dead-${process.pid}.sock`);
+    await expect(cmdLoop(10, 20, deadSocket)).rejects.toThrow('mpv is not running');
   });
 });

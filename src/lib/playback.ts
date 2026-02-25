@@ -7,6 +7,7 @@ import path from 'path';
 import matter from 'gray-matter';
 
 export const IPC_SOCKET_PATH = path.join(os.tmpdir(), 'riffraft-mpv.sock');
+export const STATE_FILE_PATH = path.join(os.tmpdir(), 'riffraft-state.json');
 
 export interface PlaybackStatus {
   active_song: string | null;
@@ -23,7 +24,8 @@ export interface SessionSnapshot {
   playback_pos: number;
   speed_percent: number;
   transpose_semitones: number;
-  loop_points: number[];
+  loop_a: number | null;
+  loop_b: number | null;
 }
 
 // ─── IPC helpers ─────────────────────────────────────────────────────────────
@@ -188,21 +190,19 @@ export async function writeSessionSnapshot(
     await fs.ensureDir(path.dirname(sessionPath));
     await fs.writeFile(
       sessionPath,
-      `---\ntype: session\ndate: ${date}\nstatus: active\nsnapshot:\n  active_song: ""\n  playback_pos: 0\n  speed_percent: 100\n  transpose_semitones: 0\n  loop_points: []\n  active_rig: ""\n---\n\n# Practice Log - ${date}\n`,
+      `---\ntype: session\ndate: ${date}\nstatus: active\nactive_song: ""\nplayback_pos: 0\nspeed_percent: 100\ntranspose_semitones: 0\nloop_a: null\nloop_b: null\nactive_rig: ""\n---\n\n# Practice Log - ${date}\n`,
     );
   }
 
   const raw = await fs.readFile(sessionPath, 'utf-8');
   const parsed = matter(raw);
-  // Merge into existing snapshot to preserve fields not managed here (e.g. active_rig)
-  parsed.data.snapshot = {
-    ...(parsed.data.snapshot ?? {}),
-    active_song: `[[${snapshot.active_song}]]`,
-    playback_pos: snapshot.playback_pos,
-    speed_percent: snapshot.speed_percent,
-    transpose_semitones: snapshot.transpose_semitones,
-    loop_points: snapshot.loop_points,
-  };
+  // Write flat keys; preserve active_rig and any other fields not managed here
+  parsed.data.active_song = `[[${snapshot.active_song}]]`;
+  parsed.data.playback_pos = snapshot.playback_pos;
+  parsed.data.speed_percent = snapshot.speed_percent;
+  parsed.data.transpose_semitones = snapshot.transpose_semitones;
+  parsed.data.loop_a = snapshot.loop_a ?? null;
+  parsed.data.loop_b = snapshot.loop_b ?? null;
 
   const updated = matter.stringify(parsed.content, parsed.data);
   await fs.writeFile(sessionPath, updated);
@@ -259,7 +259,7 @@ export async function cmdPlay(
     '--no-video',
     `--input-ipc-server=${IPC_SOCKET_PATH}`,
     `--speed=${initialSpeed}`,
-    '--af=scaletempo',
+    '--af=scaletempo2',
     resolvedAudio,
   ];
 
@@ -279,6 +279,9 @@ export async function cmdPlay(
   if (!ready) {
     throw new Error('mpv did not start in time.');
   }
+
+  // Write state file so cmdStatus can report the vault song title (not the audio filename)
+  await fs.writeFile(STATE_FILE_PATH, JSON.stringify({ active_song: songTitle, active_rig: null }));
 
   if (options.json) {
     process.stdout.write(JSON.stringify({ song: songTitle, audio: resolvedAudio, speed: initialSpeed }) + '\n');
@@ -319,24 +322,25 @@ export async function cmdPitch(semitones: number, socketPath: string = IPC_SOCKE
   await sendIpcCommand(socketPath, ['set_property', 'pitch', Math.pow(2, clamped / 12)]);
 }
 
-export async function cmdLoopA(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  const pos = await sendIpcCommand(socketPath, ['get_property', 'time-pos']);
-  if (typeof pos !== 'number' || !Number.isFinite(pos)) {
-    process.stderr.write('Cannot set loop A: no active playback position (is anything loaded?)\n');
-    return;
-  }
-  await sendIpcCommand(socketPath, ['set_property', 'ab-loop-a', pos]);
-  process.stderr.write(`Loop A set at ${pos.toFixed(2)}s\n`);
+export async function cmdLoop(
+  start: number,
+  end: number,
+  socketPath: string = IPC_SOCKET_PATH,
+): Promise<void> {
+  await sendIpcCommand(socketPath, ['set_property', 'ab-loop-a', start]);
+  await sendIpcCommand(socketPath, ['set_property', 'ab-loop-b', end]);
+  await sendIpcCommand(socketPath, ['set_property', 'ab-loop-count', 'inf']);
+  process.stderr.write(`Loop set: A=${start.toFixed(2)}s  B=${end.toFixed(2)}s\n`);
 }
 
-export async function cmdLoopB(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  const pos = await sendIpcCommand(socketPath, ['get_property', 'time-pos']);
-  if (typeof pos !== 'number' || !Number.isFinite(pos)) {
-    process.stderr.write('Cannot set loop B: no active playback position (is anything loaded?)\n');
-    return;
-  }
-  await sendIpcCommand(socketPath, ['set_property', 'ab-loop-b', pos]);
-  process.stderr.write(`Loop B set at ${pos.toFixed(2)}s\n`);
+export async function cmdLoopStatus(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  const [loopA, loopB] = await Promise.all([
+    sendIpcCommand(socketPath, ['get_property', 'ab-loop-a']).catch(() => null),
+    sendIpcCommand(socketPath, ['get_property', 'ab-loop-b']).catch(() => null),
+  ]);
+  const aStr = typeof loopA === 'number' ? `${loopA.toFixed(2)}s` : 'not set';
+  const bStr = typeof loopB === 'number' ? `${loopB.toFixed(2)}s` : 'not set';
+  process.stdout.write(`loop_a=${aStr}\nloop_b=${bStr}\n`);
 }
 
 export async function cmdLoopClear(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
@@ -347,6 +351,7 @@ export async function cmdLoopClear(socketPath: string = IPC_SOCKET_PATH): Promis
 
 export async function cmdStop(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
   await sendIpcCommand(socketPath, ['quit']);
+  await fs.remove(STATE_FILE_PATH).catch(() => {});
 }
 
 export async function cmdStatus(
@@ -354,9 +359,19 @@ export async function cmdStatus(
   jsonMode = false,
   vaultPath?: string,
 ): Promise<void> {
-  // Fetch all properties in parallel
-  const [mediaTitle, pos, duration, speed, pitchRaw, loopA, loopB, paused] = await Promise.all([
-    sendIpcCommand(socketPath, ['get_property', 'media-title']).catch(() => null),
+  // Read active song from state file (written by cmdPlay; avoids relying on mpv's media-title
+  // which returns the audio filename, not the vault song title)
+  let activeSong: string | null = null;
+  try {
+    const stateRaw = await fs.readFile(STATE_FILE_PATH, 'utf-8');
+    const state = JSON.parse(stateRaw) as { active_song?: string };
+    activeSong = state.active_song ?? null;
+  } catch {
+    // state file missing = no active song tracked
+  }
+
+  // Fetch playback properties from mpv
+  const [pos, duration, speed, pitchRaw, loopA, loopB, paused] = await Promise.all([
     sendIpcCommand(socketPath, ['get_property', 'time-pos']).catch(() => 0),
     sendIpcCommand(socketPath, ['get_property', 'duration']).catch(() => 0),
     sendIpcCommand(socketPath, ['get_property', 'speed']).catch(() => 1),
@@ -372,7 +387,7 @@ export async function cmdStatus(
     : 0;
 
   const status: PlaybackStatus = {
-    active_song: typeof mediaTitle === 'string' ? mediaTitle : null,
+    active_song: activeSong,
     position: typeof pos === 'number' ? pos : 0,
     duration: typeof duration === 'number' ? duration : 0,
     speed: typeof speed === 'number' ? speed : 1,
@@ -398,16 +413,14 @@ export async function cmdStatus(
   }
 
   // Persist snapshot to today's session note (spec: serialize on status call)
-  if (vaultPath && status.active_song) {
-    const loopPoints: number[] = typeof loopA === 'number' && typeof loopB === 'number'
-      ? [loopA, loopB]
-      : [];
+  if (vaultPath && activeSong) {
     await writeSessionSnapshot(vaultPath, {
-      active_song: status.active_song,
+      active_song: activeSong,
       playback_pos: status.position,
       speed_percent: Math.round(status.speed * 100),
       transpose_semitones: pitchSemitones,
-      loop_points: loopPoints,
+      loop_a: typeof loopA === 'number' ? loopA : null,
+      loop_b: typeof loopB === 'number' ? loopB : null,
     }).catch(() => {
       // Non-fatal: don't fail status if snapshot write fails
     });

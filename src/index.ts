@@ -13,8 +13,8 @@ import {
   cmdSeekRelative,
   cmdSpeed,
   cmdPitch,
-  cmdLoopA,
-  cmdLoopB,
+  cmdLoop,
+  cmdLoopStatus,
   cmdLoopClear,
   cmdStop,
   cmdStatus,
@@ -198,17 +198,23 @@ playback
   });
 
 playback
-  .command('loop <point>')
-  .description('Set A-B loop points: "a" (set start), "b" (set end + begin loop), "clear" (disable)')
-  .action(async (point: string) => {
-    if (point === 'a') {
-      await cmdLoopA().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
-    } else if (point === 'b') {
-      await cmdLoopB().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
-    } else if (point === 'clear') {
+  .command('loop [start] [end]')
+  .description('A-B loop: "loop <start> <end>" sets points; "loop" prints current points; "loop clear" disables')
+  .action(async (start: string | undefined, end: string | undefined) => {
+    if (start === 'clear') {
       await cmdLoopClear().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
+    } else if (start !== undefined && end !== undefined) {
+      const a = parseFloat(start);
+      const b = parseFloat(end);
+      if (isNaN(a) || isNaN(b)) {
+        process.stderr.write('Error: <start> and <end> must be numbers (seconds).\n');
+        process.exit(2);
+      }
+      await cmdLoop(a, b).catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
+    } else if (start === undefined) {
+      await cmdLoopStatus().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
     } else {
-      process.stderr.write('Error: loop point must be "a", "b", or "clear".\n');
+      process.stderr.write('Error: usage: loop <start> <end> | loop | loop clear\n');
       process.exit(2);
     }
   });
