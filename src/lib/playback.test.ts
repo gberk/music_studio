@@ -73,7 +73,10 @@ describe('sendIpcCommand', () => {
 
   it('rejects when socket does not exist (mpv not running)', async () => {
     await expect(
-      sendIpcCommand('/tmp/nonexistent-riffraft-test.sock', ['get_property', 'time-pos']),
+      sendIpcCommand(path.join(os.tmpdir(), 'nonexistent-riffraft-test.sock'), [
+        'get_property',
+        'time-pos',
+      ]),
     ).rejects.toThrow('mpv is not running. Start playback with: rr playback play <songTitle>');
   });
 
@@ -96,26 +99,26 @@ describe('sendIpcCommand', () => {
 
 describe('resolveSongAudioPath', () => {
   it('returns backing when set', () => {
-    const fm: SongFrontmatter = { files: { backing: '/audio/neon_backing.mp3', full_mix: '/audio/neon_full.mp3' } };
+    const fm: SongFrontmatter = { backing: '/audio/neon_backing.mp3', full_mix: '/audio/neon_full.mp3' };
     expect(resolveSongAudioPath(fm)).toBe('/audio/neon_backing.mp3');
   });
 
   it('falls back to full_mix when backing is empty', () => {
-    const fm: SongFrontmatter = { files: { backing: '', full_mix: '/audio/neon_full.mp3' } };
+    const fm: SongFrontmatter = { backing: '', full_mix: '/audio/neon_full.mp3' };
     expect(resolveSongAudioPath(fm)).toBe('/audio/neon_full.mp3');
   });
 
   it('falls back to full_mix when backing is whitespace', () => {
-    const fm: SongFrontmatter = { files: { backing: '   ', full_mix: '/audio/neon_full.mp3' } };
+    const fm: SongFrontmatter = { backing: '   ', full_mix: '/audio/neon_full.mp3' };
     expect(resolveSongAudioPath(fm)).toBe('/audio/neon_full.mp3');
   });
 
   it('returns null when both fields are empty', () => {
-    const fm: SongFrontmatter = { files: { backing: '', full_mix: '' } };
+    const fm: SongFrontmatter = { backing: '', full_mix: '' };
     expect(resolveSongAudioPath(fm)).toBeNull();
   });
 
-  it('returns null when files is absent', () => {
+  it('returns null when both fields are absent', () => {
     const fm: SongFrontmatter = {};
     expect(resolveSongAudioPath(fm)).toBeNull();
   });
@@ -136,22 +139,36 @@ describe('readSongFrontmatter', () => {
   it('reads frontmatter from a matching song file', async () => {
     const content = matter.stringify('# Neon', {
       title: 'Neon',
-      files: { backing: 'Assets/Audio/neon_backing.mp3', full_mix: '' },
+      backing: 'Assets/Audio/neon_backing.mp3',
+      full_mix: '',
     });
     await fs.writeFile(path.join(tmpDir, 'Songs', 'Neon.md'), content);
 
     const result = await readSongFrontmatter(tmpDir, 'Neon');
     expect(result).not.toBeNull();
     expect(result!.frontmatter.title).toBe('Neon');
-    expect(result!.frontmatter.files?.backing).toBe('Assets/Audio/neon_backing.mp3');
+    expect(result!.frontmatter.backing).toBe('Assets/Audio/neon_backing.mp3');
   });
 
   it('matches song title case-insensitively', async () => {
-    const content = matter.stringify('# Neon', { title: 'Neon', files: { backing: 'file.mp3' } });
+    const content = matter.stringify('# Neon', { title: 'Neon', backing: 'file.mp3' });
     await fs.writeFile(path.join(tmpDir, 'Songs', 'Neon.md'), content);
 
     const result = await readSongFrontmatter(tmpDir, 'neon');
     expect(result).not.toBeNull();
+  });
+
+  it("matches by frontmatter title when filename differs (handles apostrophes)", async () => {
+    const content = matter.stringify("# Mary Jane's Last Dance", {
+      title: "Mary Jane's Last Dance",
+      backing: 'file.mp3',
+    });
+    // Filename uses underscores and drops apostrophe, as a real vault file would
+    await fs.writeFile(path.join(tmpDir, 'Songs', 'Mary_Janes_Last_Dance.md'), content);
+
+    const result = await readSongFrontmatter(tmpDir, "Mary Jane's Last Dance");
+    expect(result).not.toBeNull();
+    expect(result!.frontmatter.title).toBe("Mary Jane's Last Dance");
   });
 
   it('returns null when song does not exist', async () => {
@@ -236,6 +253,37 @@ describe('writeSessionSnapshot', () => {
     // Other frontmatter preserved
     expect(parsed.data.type).toBe('session');
     expect(parsed.data.status).toBe('active');
+  });
+
+  it('merges snapshot without dropping existing snapshot fields (e.g. active_rig)', async () => {
+    const date = new Date().toISOString().split('T')[0];
+    const filePath = path.join(tmpDir, 'Sessions', `${date}.md`);
+
+    const existing = matter.stringify('# Practice Log', {
+      type: 'session',
+      snapshot: {
+        active_song: '',
+        playback_pos: 0,
+        speed_percent: 100,
+        transpose_semitones: 0,
+        loop_points: [],
+        active_rig: 'Fuzz',
+      },
+    });
+    await fs.writeFile(filePath, existing);
+
+    await writeSessionSnapshot(tmpDir, {
+      active_song: 'Neon',
+      playback_pos: 10,
+      speed_percent: 80,
+      transpose_semitones: 0,
+      loop_points: [],
+    });
+
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = matter(raw);
+    expect(parsed.data.snapshot.active_rig).toBe('Fuzz');
+    expect(parsed.data.snapshot.active_song).toBe('[[Neon]]');
   });
 
   it('stores empty loop_points as an empty array', async () => {

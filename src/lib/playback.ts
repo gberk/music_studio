@@ -1,11 +1,12 @@
 import net from 'net';
+import os from 'os';
 import { spawn } from 'child_process';
 import { execSync } from 'child_process';
 import fs from 'fs-extra';
 import path from 'path';
 import matter from 'gray-matter';
 
-export const IPC_SOCKET_PATH = '/tmp/riffraft-mpv.sock';
+export const IPC_SOCKET_PATH = path.join(os.tmpdir(), 'riffraft-mpv.sock');
 
 export interface PlaybackStatus {
   active_song: string | null;
@@ -30,10 +31,24 @@ export interface SessionSnapshot {
 export function sendIpcCommand(
   socketPath: string,
   command: unknown[],
+  timeoutMs = 5000,
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const client = net.createConnection(socketPath);
     let buffer = '';
+    let settled = false;
+
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      client.destroy();
+      fn();
+    };
+
+    const timer = setTimeout(() => {
+      settle(() => reject(new Error('mpv IPC timeout: no response within 5s')));
+    }, timeoutMs);
 
     client.on('connect', () => {
       const msg = JSON.stringify({ command }) + '\n';
@@ -49,12 +64,13 @@ export function sendIpcCommand(
         if (!trimmed) continue;
         try {
           const parsed = JSON.parse(trimmed) as { error?: string; data?: unknown };
-          client.destroy();
-          if (parsed.error && parsed.error !== 'success') {
-            reject(new Error(`mpv IPC error: ${parsed.error}`));
-          } else {
-            resolve(parsed.data ?? null);
-          }
+          settle(() => {
+            if (parsed.error && parsed.error !== 'success') {
+              reject(new Error(`mpv IPC error: ${parsed.error}`));
+            } else {
+              resolve(parsed.data ?? null);
+            }
+          });
           return;
         } catch {
           // keep buffering
@@ -62,12 +78,22 @@ export function sendIpcCommand(
       }
     });
 
+    client.on('end', () => {
+      settle(() => reject(new Error('mpv IPC connection closed without response')));
+    });
+
+    client.on('close', () => {
+      settle(() => reject(new Error('mpv IPC connection closed without response')));
+    });
+
     client.on('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'ENOENT' || err.code === 'ECONNREFUSED') {
-        reject(new Error('mpv is not running. Start playback with: rr playback play <songTitle>'));
-      } else {
-        reject(err);
-      }
+      settle(() => {
+        if (err.code === 'ENOENT' || err.code === 'ECONNREFUSED') {
+          reject(new Error('mpv is not running. Start playback with: rr playback play <songTitle>'));
+        } else {
+          reject(err);
+        }
+      });
     });
   });
 }
@@ -84,36 +110,30 @@ function checkMpvInstalled(): void {
   try {
     execSync('which mpv', { stdio: 'ignore' });
   } catch {
-    process.stderr.write(
-      'Error: mpv is not installed.\n' +
+    throw new Error(
+      'mpv is not installed.\n' +
       'Install it with:\n' +
       '  Ubuntu/Debian: sudo apt install mpv\n' +
-      '  macOS:         brew install mpv\n',
+      '  macOS:         brew install mpv',
     );
-    process.exit(1);
   }
 }
 
 // ─── Vault helpers ────────────────────────────────────────────────────────────
 
+// Flat frontmatter schema per feat_frontmatter_simplification (PR #2)
 export interface SongFrontmatter {
   title?: string;
-  files?: {
-    backing?: string;
-    full_mix?: string;
-  };
-  defaults?: {
-    preferred_rig?: string;
-    speed?: number;
-    transpose?: number;
-  };
+  backing?: string;
+  full_mix?: string;
+  default_speed?: number;
+  bpm?: number;
+  preferred_rig?: string;
 }
 
 export function resolveSongAudioPath(frontmatter: SongFrontmatter): string | null {
-  const files = frontmatter.files;
-  if (!files) return null;
-  if (files.backing && files.backing.trim() !== '') return files.backing.trim();
-  if (files.full_mix && files.full_mix.trim() !== '') return files.full_mix.trim();
+  if (frontmatter.backing && frontmatter.backing.trim() !== '') return frontmatter.backing.trim();
+  if (frontmatter.full_mix && frontmatter.full_mix.trim() !== '') return frontmatter.full_mix.trim();
   return null;
 }
 
@@ -129,19 +149,29 @@ export async function readSongFrontmatter(
     return null;
   }
 
-  // Case-insensitive title match
   const target = songTitle.toLowerCase();
-  const match = files.find((f) => {
-    const base = path.basename(f, '.md').replace(/_/g, ' ').toLowerCase();
-    return base === target || path.basename(f, '.md').toLowerCase() === target;
-  });
 
-  if (!match) return null;
+  for (const file of files) {
+    if (!file.endsWith('.md')) continue;
+    const filePath = path.join(songsDir, file);
+    const raw = await fs.readFile(filePath, 'utf-8');
+    const parsed = matter(raw);
+    const fm = parsed.data as SongFrontmatter;
 
-  const filePath = path.join(songsDir, match);
-  const raw = await fs.readFile(filePath, 'utf-8');
-  const parsed = matter(raw);
-  return { frontmatter: parsed.data as SongFrontmatter, filePath };
+    // Match against the frontmatter title field first — handles special characters
+    // like apostrophes that would be stripped or altered in the filename.
+    if (fm.title && fm.title.toLowerCase() === target) {
+      return { frontmatter: fm, filePath };
+    }
+
+    // Fallback: derive title from filename (underscores → spaces)
+    const base = path.basename(file, '.md').replace(/_/g, ' ').toLowerCase();
+    if (base === target) {
+      return { frontmatter: fm, filePath };
+    }
+  }
+
+  return null;
 }
 
 // ─── Session snapshot ─────────────────────────────────────────────────────────
@@ -164,7 +194,9 @@ export async function writeSessionSnapshot(
 
   const raw = await fs.readFile(sessionPath, 'utf-8');
   const parsed = matter(raw);
+  // Merge into existing snapshot to preserve fields not managed here (e.g. active_rig)
   parsed.data.snapshot = {
+    ...(parsed.data.snapshot ?? {}),
     active_song: `[[${snapshot.active_song}]]`,
     playback_pos: snapshot.playback_pos,
     speed_percent: snapshot.speed_percent,
@@ -187,20 +219,18 @@ export async function cmdPlay(
 
   const result = await readSongFrontmatter(vaultPath, songTitle);
   if (!result) {
-    process.stderr.write(
-      `Error: Song "${songTitle}" not found in vault.\n` +
-      `Tip: Create it with: rr vault new-song "${songTitle}"\n`,
+    throw new Error(
+      `Song "${songTitle}" not found in vault.\n` +
+      `Tip: Create it with: rr vault new-song "${songTitle}"`,
     );
-    process.exit(1);
   }
 
   const audioPath = resolveSongAudioPath(result.frontmatter);
   if (!audioPath) {
-    process.stderr.write(
-      `Error: No audio file found for "${songTitle}".\n` +
-      `Tip: Process audio first with: rr audio process "${songTitle}"\n`,
+    throw new Error(
+      `No audio file found for "${songTitle}".\n` +
+      `Tip: Process audio first with: rr audio download "${songTitle}"`,
     );
-    process.exit(1);
   }
 
   // Resolve absolute path (treat relative paths as relative to vault)
@@ -209,8 +239,7 @@ export async function cmdPlay(
     : path.join(vaultPath, audioPath);
 
   if (!(await fs.pathExists(resolvedAudio))) {
-    process.stderr.write(`Error: Audio file not found at: ${resolvedAudio}\n`);
-    process.exit(1);
+    throw new Error(`Audio file not found at: ${resolvedAudio}`);
   }
 
   // Stop any running mpv instance
@@ -224,7 +253,7 @@ export async function cmdPlay(
     await new Promise((r) => setTimeout(r, 200));
   }
 
-  const initialSpeed = options.speed ?? result.frontmatter.defaults?.speed ?? 1.0;
+  const initialSpeed = options.speed ?? result.frontmatter.default_speed ?? 1.0;
 
   const mpvArgs = [
     '--no-video',
@@ -248,8 +277,7 @@ export async function cmdPlay(
   }
 
   if (!ready) {
-    process.stderr.write('Error: mpv did not start in time.\n');
-    process.exit(1);
+    throw new Error('mpv did not start in time.');
   }
 
   if (options.json) {
@@ -263,15 +291,10 @@ export async function cmdPause(socketPath: string = IPC_SOCKET_PATH): Promise<vo
   await sendIpcCommand(socketPath, ['cycle', 'pause']);
 }
 
+// Seek to an absolute position (in seconds) within the current track.
+// For relative seeking (jumping forward/backward), use cmdSeekRelative instead.
 export async function cmdSeek(seconds: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  // Positive/negative values → relative seek; use 'relative' mode
-  // The spec says "+10" is relative, "145.5" is absolute.
-  // We detect this from the raw string in the CLI layer — but the lib function
-  // receives a number and a mode flag. We expose mode as part of the number sign
-  // convention here (the CLI passes the raw value; relative is handled by mpv's
-  // 'seek' command with 'relative' flag).
-  const mode = 'absolute';
-  await sendIpcCommand(socketPath, ['seek', seconds, mode]);
+  await sendIpcCommand(socketPath, ['seek', seconds, 'absolute']);
 }
 
 export async function cmdSeekRelative(seconds: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
@@ -291,19 +314,27 @@ export async function cmdPitch(semitones: number, socketPath: string = IPC_SOCKE
   if (clamped !== semitones) {
     process.stderr.write(`Warning: pitch clamped to ${clamped} semitones (range: -12 to 12)\n`);
   }
-  // MPV pitch is in cents; 1 semitone = 100 cents
+  // MPV pitch property is a ratio: 2^(semitones/12). audio-pitch-correction must be off.
   await sendIpcCommand(socketPath, ['set_property', 'audio-pitch-correction', false]);
   await sendIpcCommand(socketPath, ['set_property', 'pitch', Math.pow(2, clamped / 12)]);
 }
 
 export async function cmdLoopA(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  const pos = await sendIpcCommand(socketPath, ['get_property', 'time-pos']) as number;
+  const pos = await sendIpcCommand(socketPath, ['get_property', 'time-pos']);
+  if (typeof pos !== 'number' || !Number.isFinite(pos)) {
+    process.stderr.write('Cannot set loop A: no active playback position (is anything loaded?)\n');
+    return;
+  }
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-a', pos]);
   process.stderr.write(`Loop A set at ${pos.toFixed(2)}s\n`);
 }
 
 export async function cmdLoopB(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  const pos = await sendIpcCommand(socketPath, ['get_property', 'time-pos']) as number;
+  const pos = await sendIpcCommand(socketPath, ['get_property', 'time-pos']);
+  if (typeof pos !== 'number' || !Number.isFinite(pos)) {
+    process.stderr.write('Cannot set loop B: no active playback position (is anything loaded?)\n');
+    return;
+  }
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-b', pos]);
   process.stderr.write(`Loop B set at ${pos.toFixed(2)}s\n`);
 }
@@ -321,24 +352,31 @@ export async function cmdStop(socketPath: string = IPC_SOCKET_PATH): Promise<voi
 export async function cmdStatus(
   socketPath: string = IPC_SOCKET_PATH,
   jsonMode = false,
+  vaultPath?: string,
 ): Promise<void> {
   // Fetch all properties in parallel
-  const [mediaTitle, pos, duration, speed, loopA, loopB, paused] = await Promise.all([
+  const [mediaTitle, pos, duration, speed, pitchRaw, loopA, loopB, paused] = await Promise.all([
     sendIpcCommand(socketPath, ['get_property', 'media-title']).catch(() => null),
     sendIpcCommand(socketPath, ['get_property', 'time-pos']).catch(() => 0),
     sendIpcCommand(socketPath, ['get_property', 'duration']).catch(() => 0),
     sendIpcCommand(socketPath, ['get_property', 'speed']).catch(() => 1),
+    sendIpcCommand(socketPath, ['get_property', 'pitch']).catch(() => null),
     sendIpcCommand(socketPath, ['get_property', 'ab-loop-a']).catch(() => null),
     sendIpcCommand(socketPath, ['get_property', 'ab-loop-b']).catch(() => null),
     sendIpcCommand(socketPath, ['get_property', 'pause']).catch(() => false),
   ]);
+
+  // Convert mpv's pitch ratio (2^(n/12)) back to semitones; default 0 if unavailable
+  const pitchSemitones = typeof pitchRaw === 'number' && pitchRaw > 0
+    ? Math.round(Math.log2(pitchRaw) * 12)
+    : 0;
 
   const status: PlaybackStatus = {
     active_song: typeof mediaTitle === 'string' ? mediaTitle : null,
     position: typeof pos === 'number' ? pos : 0,
     duration: typeof duration === 'number' ? duration : 0,
     speed: typeof speed === 'number' ? speed : 1,
-    pitch: 0, // mpv doesn't expose a simple semitone property; default 0
+    pitch: pitchSemitones,
     loop: {
       a: typeof loopA === 'number' ? loopA : null,
       b: typeof loopB === 'number' ? loopB : null,
@@ -357,5 +395,21 @@ export async function cmdStatus(
       `Loop:     A=${status.loop.a != null ? status.loop.a.toFixed(2) + 's' : 'not set'}  B=${status.loop.b != null ? status.loop.b.toFixed(2) + 's' : 'not set'}\n` +
       `Paused:   ${status.paused}\n`,
     );
+  }
+
+  // Persist snapshot to today's session note (spec: serialize on status call)
+  if (vaultPath && status.active_song) {
+    const loopPoints: number[] = typeof loopA === 'number' && typeof loopB === 'number'
+      ? [loopA, loopB]
+      : [];
+    await writeSessionSnapshot(vaultPath, {
+      active_song: status.active_song,
+      playback_pos: status.position,
+      speed_percent: Math.round(status.speed * 100),
+      transpose_semitones: pitchSemitones,
+      loop_points: loopPoints,
+    }).catch(() => {
+      // Non-fatal: don't fail status if snapshot write fails
+    });
   }
 }

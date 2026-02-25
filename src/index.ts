@@ -126,10 +126,9 @@ const playback = program.command('playback').description('Playback controls (MPV
 playback
   .command('play <songTitle>')
   .description('Load and start playback of a song from the vault')
-  .option('--rig <rigName>', 'Override preferred rig for this session')
   .option('--speed <speed>', 'Playback speed 0.5–2.0', parseFloat)
   .option('--json', 'Output JSON on stdout')
-  .action(async (songTitle: string, options: { rig?: string; speed?: number; json?: boolean }) => {
+  .action(async (songTitle: string, options: { speed?: number; json?: boolean }) => {
     const config = await loadConfig();
     if (!config) {
       process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
@@ -229,7 +228,8 @@ playback
   .description('Show current playback status (track, position, speed, loop points)')
   .option('--json', 'Output JSON on stdout')
   .action(async (options: { json?: boolean }) => {
-    await cmdStatus(IPC_SOCKET_PATH, options.json ?? false).catch((err: Error) => {
+    const config = await loadConfig();
+    await cmdStatus(IPC_SOCKET_PATH, options.json ?? false, config?.vaultPath).catch((err: Error) => {
       process.stderr.write(`Error: ${err.message}\n`);
       process.exit(1);
     });
