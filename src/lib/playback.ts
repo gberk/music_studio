@@ -259,7 +259,7 @@ export async function cmdPlay(
     '--no-video',
     `--input-ipc-server=${IPC_SOCKET_PATH}`,
     `--speed=${initialSpeed}`,
-    '--af=scaletempo2',
+    '--af=rubberband',
     resolvedAudio,
   ];
 
@@ -281,7 +281,8 @@ export async function cmdPlay(
   }
 
   // Write state file so cmdStatus can report the vault song title (not the audio filename)
-  await fs.writeFile(STATE_FILE_PATH, JSON.stringify({ active_song: songTitle, active_rig: null }));
+  // and track pitch_ratio (rubberband pitch cannot be read back via IPC)
+  await fs.writeFile(STATE_FILE_PATH, JSON.stringify({ active_song: songTitle, active_rig: null, pitch_ratio: 1.0 }));
 
   if (options.json) {
     process.stdout.write(JSON.stringify({ song: songTitle, audio: resolvedAudio, speed: initialSpeed }) + '\n');
@@ -317,9 +318,19 @@ export async function cmdPitch(semitones: number, socketPath: string = IPC_SOCKE
   if (clamped !== semitones) {
     process.stderr.write(`Warning: pitch clamped to ${clamped} semitones (range: -12 to 12)\n`);
   }
-  // MPV pitch property is a ratio: 2^(semitones/12). audio-pitch-correction must be off.
-  await sendIpcCommand(socketPath, ['set_property', 'audio-pitch-correction', false]);
-  await sendIpcCommand(socketPath, ['set_property', 'pitch', Math.pow(2, clamped / 12)]);
+  // rubberband pitch is controlled via af-command; ratio is 2^(semitones/12).
+  const ratio = Math.pow(2, clamped / 12);
+  await sendIpcCommand(socketPath, ['af-command', 'rubberband', 'set-scale', ratio]);
+  // Persist ratio in state file so cmdStatus can read it back
+  // (rubberband does not expose a gettable pitch property via IPC)
+  try {
+    const stateRaw = await fs.readFile(STATE_FILE_PATH, 'utf-8');
+    const state = JSON.parse(stateRaw) as { active_song?: string; active_rig?: unknown; pitch_ratio?: number };
+    state.pitch_ratio = ratio;
+    await fs.writeFile(STATE_FILE_PATH, JSON.stringify(state));
+  } catch {
+    // state file absent; not fatal
+  }
 }
 
 export async function cmdLoop(
@@ -333,14 +344,16 @@ export async function cmdLoop(
   process.stderr.write(`Loop set: A=${start.toFixed(2)}s  B=${end.toFixed(2)}s\n`);
 }
 
-export async function cmdLoopStatus(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  const [loopA, loopB] = await Promise.all([
-    sendIpcCommand(socketPath, ['get_property', 'ab-loop-a']).catch(() => null),
-    sendIpcCommand(socketPath, ['get_property', 'ab-loop-b']).catch(() => null),
-  ]);
-  const aStr = typeof loopA === 'number' ? `${loopA.toFixed(2)}s` : 'not set';
+export async function cmdLoopSnap(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  const loopA = await sendIpcCommand(socketPath, ['get_property', 'ab-loop-a']).catch(() => null);
+  if (loopA === 'no' || typeof loopA !== 'number' || !isFinite(loopA)) {
+    throw new Error('No loop set. Use: rr playback loop <start> <end>');
+  }
+  const loopB = await sendIpcCommand(socketPath, ['get_property', 'ab-loop-b']).catch(() => null);
+  await sendIpcCommand(socketPath, ['seek', loopA, 'absolute']);
+  await sendIpcCommand(socketPath, ['set_property', 'ab-loop-count', 'inf']);
   const bStr = typeof loopB === 'number' ? `${loopB.toFixed(2)}s` : 'not set';
-  process.stdout.write(`loop_a=${aStr}\nloop_b=${bStr}\n`);
+  process.stderr.write(`Snapped to loop: A=${loopA.toFixed(2)}s  B=${bStr}\n`);
 }
 
 export async function cmdLoopClear(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
@@ -359,32 +372,34 @@ export async function cmdStatus(
   jsonMode = false,
   vaultPath?: string,
 ): Promise<void> {
-  // Read active song from state file (written by cmdPlay; avoids relying on mpv's media-title
-  // which returns the audio filename, not the vault song title)
+  // Read active song and pitch ratio from state file (written by cmdPlay / cmdPitch).
+  // Avoids relying on mpv's media-title (returns filename, not vault title) and on
+  // get_property pitch (not exposed by rubberband filter).
   let activeSong: string | null = null;
+  let pitchRatio = 1.0;
   try {
     const stateRaw = await fs.readFile(STATE_FILE_PATH, 'utf-8');
-    const state = JSON.parse(stateRaw) as { active_song?: string };
+    const state = JSON.parse(stateRaw) as { active_song?: string; pitch_ratio?: number };
     activeSong = state.active_song ?? null;
+    if (typeof state.pitch_ratio === 'number' && state.pitch_ratio > 0) {
+      pitchRatio = state.pitch_ratio;
+    }
   } catch {
     // state file missing = no active song tracked
   }
 
   // Fetch playback properties from mpv
-  const [pos, duration, speed, pitchRaw, loopA, loopB, paused] = await Promise.all([
+  const [pos, duration, speed, loopA, loopB, paused] = await Promise.all([
     sendIpcCommand(socketPath, ['get_property', 'time-pos']).catch(() => 0),
     sendIpcCommand(socketPath, ['get_property', 'duration']).catch(() => 0),
     sendIpcCommand(socketPath, ['get_property', 'speed']).catch(() => 1),
-    sendIpcCommand(socketPath, ['get_property', 'pitch']).catch(() => null),
     sendIpcCommand(socketPath, ['get_property', 'ab-loop-a']).catch(() => null),
     sendIpcCommand(socketPath, ['get_property', 'ab-loop-b']).catch(() => null),
     sendIpcCommand(socketPath, ['get_property', 'pause']).catch(() => false),
   ]);
 
-  // Convert mpv's pitch ratio (2^(n/12)) back to semitones; default 0 if unavailable
-  const pitchSemitones = typeof pitchRaw === 'number' && pitchRaw > 0
-    ? Math.round(Math.log2(pitchRaw) * 12)
-    : 0;
+  // Convert pitch ratio (2^(n/12)) to semitones
+  const pitchSemitones = Math.round(Math.log2(pitchRatio) * 12);
 
   const status: PlaybackStatus = {
     active_song: activeSong,

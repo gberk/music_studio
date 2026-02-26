@@ -14,7 +14,7 @@ import {
   cmdSpeed,
   cmdPitch,
   cmdLoop,
-  cmdLoopStatus,
+  cmdLoopSnap,
   cmdLoopClear,
   cmdStop,
   cmdStatus,
@@ -212,7 +212,7 @@ playback
       }
       await cmdLoop(a, b).catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
     } else if (start === undefined) {
-      await cmdLoopStatus().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
+      await cmdLoopSnap().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
     } else {
       process.stderr.write('Error: usage: loop <start> <end> | loop | loop clear\n');
       process.exit(2);

@@ -11,6 +11,9 @@ import {
   readSongFrontmatter,
   writeSessionSnapshot,
   cmdLoop,
+  cmdLoopSnap,
+  cmdPitch,
+  STATE_FILE_PATH,
   type SongFrontmatter,
   type SessionSnapshot,
 } from './playback.js';
@@ -349,5 +352,122 @@ describe('cmdLoop', () => {
   it('rejects when mpv is not running', async () => {
     const deadSocket = path.join(os.tmpdir(), `riffraft-test-dead-${process.pid}.sock`);
     await expect(cmdLoop(10, 20, deadSocket)).rejects.toThrow('mpv is not running');
+  });
+});
+
+// ─── cmdLoopSnap Tests ─────────────────────────────────────────────────────────
+
+describe('cmdLoopSnap', () => {
+  let server: net.Server;
+  let socketPath: string;
+  let received: string[];
+
+  beforeEach(async () => {
+    socketPath = path.join(os.tmpdir(), `riffraft-test-${process.pid}-${Date.now()}.sock`);
+    received = [];
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => {
+      if (server?.listening) server.close(() => resolve());
+      else resolve();
+    });
+    await fs.remove(socketPath).catch(() => {});
+  });
+
+  it('seeks to loop-a, sets ab-loop-count=inf when loop is armed', async () => {
+    // Server responds with loopA=30.0 for get_property ab-loop-a,
+    // loopB=45.0 for get_property ab-loop-b, then success for seek and set_property
+    const responses = [
+      JSON.stringify({ error: 'success', data: 30.0 }),  // get ab-loop-a
+      JSON.stringify({ error: 'success', data: 45.0 }),  // get ab-loop-b
+      JSON.stringify({ error: 'success', data: null }),   // seek
+      JSON.stringify({ error: 'success', data: null }),   // set ab-loop-count
+    ];
+    let idx = 0;
+
+    server = net.createServer((socket) => {
+      socket.on('data', (chunk) => {
+        received.push(chunk.toString().trim());
+        socket.write(responses[idx++] + '\n');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+
+    await cmdLoopSnap(socketPath);
+
+    expect(received).toHaveLength(4);
+    expect(JSON.parse(received[0])).toEqual({ command: ['get_property', 'ab-loop-a'] });
+    expect(JSON.parse(received[1])).toEqual({ command: ['get_property', 'ab-loop-b'] });
+    expect(JSON.parse(received[2])).toEqual({ command: ['seek', 30.0, 'absolute'] });
+    expect(JSON.parse(received[3])).toEqual({ command: ['set_property', 'ab-loop-count', 'inf'] });
+  });
+
+  it('throws when ab-loop-a is not set', async () => {
+    server = net.createServer((socket) => {
+      socket.on('data', () => {
+        socket.write(JSON.stringify({ error: 'success', data: 'no' }) + '\n');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+
+    await expect(cmdLoopSnap(socketPath)).rejects.toThrow(
+      'No loop set. Use: rr playback loop <start> <end>',
+    );
+  });
+});
+
+// ─── cmdPitch Tests ────────────────────────────────────────────────────────────
+
+describe('cmdPitch', () => {
+  let server: net.Server;
+  let socketPath: string;
+  let received: string[];
+
+  beforeEach(async () => {
+    socketPath = path.join(os.tmpdir(), `riffraft-test-${process.pid}-${Date.now()}.sock`);
+    received = [];
+    // Provide a minimal state file so cmdPitch can persist the ratio
+    await fs.writeFile(STATE_FILE_PATH, JSON.stringify({ active_song: 'Test', active_rig: null, pitch_ratio: 1.0 }));
+    server = net.createServer((socket) => {
+      socket.on('data', (chunk) => {
+        received.push(chunk.toString().trim());
+        socket.write(JSON.stringify({ error: 'success', data: null }) + '\n');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => {
+      if (server?.listening) server.close(() => resolve());
+      else resolve();
+    });
+    await fs.remove(socketPath).catch(() => {});
+    await fs.remove(STATE_FILE_PATH).catch(() => {});
+  });
+
+  it('sends af-command rubberband set-scale with correct ratio', async () => {
+    await cmdPitch(7, socketPath);
+
+    expect(received).toHaveLength(1);
+    const sent = JSON.parse(received[0]);
+    expect(sent.command[0]).toBe('af-command');
+    expect(sent.command[1]).toBe('rubberband');
+    expect(sent.command[2]).toBe('set-scale');
+    expect(sent.command[3]).toBeCloseTo(Math.pow(2, 7 / 12), 5);
+  });
+
+  it('persists pitch_ratio to state file', async () => {
+    await cmdPitch(-5, socketPath);
+
+    const stateRaw = await fs.readFile(STATE_FILE_PATH, 'utf-8');
+    const state = JSON.parse(stateRaw) as { pitch_ratio: number };
+    expect(state.pitch_ratio).toBeCloseTo(Math.pow(2, -5 / 12), 5);
+  });
+
+  it('sends a single IPC command (no audio-pitch-correction call)', async () => {
+    await cmdPitch(0, socketPath);
+    expect(received).toHaveLength(1);
   });
 });
