@@ -38,3 +38,6 @@ spec/
 # Old skill format (superseded by .claude/skills/)
 riffraft-skill.skill
 riffraft-skill/
+
+#Baton changes
+.baton/changes/
