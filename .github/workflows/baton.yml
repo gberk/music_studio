@@ -9,10 +9,19 @@ on:
 jobs:
   changes-requested:
     if: >
-      github.event_name == 'pull_request_review' &&
-      github.event.review.state == 'changes_requested'
+      github.event_name == 'pull_request' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'baton:revise'
     runs-on: self-hosted
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+
       - name: Extract CO stem from PR body
         id: stem
         env:
@@ -21,9 +30,22 @@ jobs:
           STEM=$(printf '%s' "$PR_BODY" | grep -oE 'baton:stem=[a-zA-Z0-9_]+' | cut -d= -f2 | head -1 || true)
           echo "stem=$STEM" >> "$GITHUB_OUTPUT"
 
+      - name: Fetch baton refs
+        run: git fetch origin 'refs/baton/*:refs/baton/*'
+
+      - name: Populate local working copy
+        run: baton pull
+
       - name: Dispatch change-request round
         if: steps.stem.outputs.stem != ''
         run: baton handoff --spec "${{ steps.stem.outputs.stem }}" --changes-requested
+
+      - name: Remove baton:revise label
+        if: steps.stem.outputs.stem != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr edit "${{ github.event.pull_request.number }}" --remove-label "baton:revise"
+
 
   pr-merged:
     if: >
