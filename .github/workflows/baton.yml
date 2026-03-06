@@ -1,0 +1,44 @@
+name: Baton Agent
+
+on:
+  pull_request_review:
+    types: [submitted]
+  pull_request:
+    types: [closed]
+
+jobs:
+  changes-requested:
+    if: >
+      github.event_name == 'pull_request_review' &&
+      github.event.review.state == 'changes_requested'
+    runs-on: self-hosted
+    steps:
+      - name: Extract CO stem from PR body
+        id: stem
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          STEM=$(printf '%s' "$PR_BODY" | grep -oE 'baton:stem=[a-zA-Z0-9_]+' | cut -d= -f2 | head -1 || true)
+          echo "stem=$STEM" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch change-request round
+        if: steps.stem.outputs.stem != ''
+        run: baton handoff --spec "${{ steps.stem.outputs.stem }}" --changes-requested
+
+  pr-merged:
+    if: >
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true
+    runs-on: self-hosted
+    steps:
+      - name: Extract CO stem from PR body
+        id: stem
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          STEM=$(printf '%s' "$PR_BODY" | grep -oE 'baton:stem=[a-zA-Z0-9_]+' | cut -d= -f2 | head -1 || true)
+          echo "stem=$STEM" >> "$GITHUB_OUTPUT"
+
+      - name: Complete change order
+        if: steps.stem.outputs.stem != ''
+        run: baton complete "${{ steps.stem.outputs.stem }}"
