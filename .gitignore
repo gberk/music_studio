@@ -29,9 +29,6 @@ Thumbs.db
 test-vault/
 tmp/
 
-# Specs are managed in the Baton Obsidian vault
-spec/
-
 # AI Tool Config
 .gemini/
 
