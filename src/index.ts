@@ -5,6 +5,20 @@ import path from 'path';
 import { VaultManager } from './lib/vault.js';
 import { AudioManager } from './lib/audio.js';
 import { loadConfig, saveConfig } from './lib/config.js';
+import {
+  IPC_SOCKET_PATH,
+  cmdPlay,
+  cmdPause,
+  cmdSeek,
+  cmdSeekRelative,
+  cmdSpeed,
+  cmdPitch,
+  cmdLoop,
+  cmdLoopSnap,
+  cmdLoopClear,
+  cmdStop,
+  cmdStatus,
+} from './lib/playback.js';
 
 const program = new Command();
 
@@ -293,11 +307,124 @@ audio
   });
 
 // Playback Group
-program
-  .command('playback')
-  .description('Playback Manager (MPV control, A-B loop, speed)')
-  .action(() => {
-    process.stderr.write('Playback manager not yet implemented\n');
+const playback = program.command('playback').description('Playback controls (MPV IPC: play, pause, seek, speed, pitch, loop)');
+
+playback
+  .command('play <songTitle>')
+  .description('Load and start playback of a song from the vault')
+  .option('--speed <speed>', 'Playback speed 0.5–2.0', parseFloat)
+  .option('--json', 'Output JSON on stdout')
+  .action(async (songTitle: string, options: { speed?: number; json?: boolean }) => {
+    const config = await loadConfig();
+    if (!config) {
+      process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+    await cmdPlay(config.vaultPath, songTitle, { speed: options.speed, json: options.json }).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+playback
+  .command('pause')
+  .description('Toggle pause/resume')
+  .action(async () => {
+    await cmdPause().catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+playback
+  .command('seek <seconds>')
+  .description('Seek to position: relative (+10, -5) or absolute (145.5)')
+  .action(async (secondsStr: string) => {
+    const isRelative = secondsStr.startsWith('+') || secondsStr.startsWith('-');
+    const seconds = parseFloat(secondsStr);
+    if (isNaN(seconds)) {
+      process.stderr.write('Error: <seconds> must be a number.\n');
+      process.exit(2);
+    }
+    const fn = isRelative ? cmdSeekRelative : cmdSeek;
+    await fn(seconds).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+playback
+  .command('speed <speed>')
+  .description('Set playback speed (0.5–2.0, time-stretch without pitch change)')
+  .action(async (speedStr: string) => {
+    const speed = parseFloat(speedStr);
+    if (isNaN(speed)) {
+      process.stderr.write('Error: <speed> must be a number between 0.5 and 2.0.\n');
+      process.exit(2);
+    }
+    await cmdSpeed(speed).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+playback
+  .command('pitch <semitones>')
+  .description('Transpose playback in semitones (-12 to 12)')
+  .action(async (semitonesStr: string) => {
+    const semitones = parseInt(semitonesStr, 10);
+    if (isNaN(semitones)) {
+      process.stderr.write('Error: <semitones> must be an integer between -12 and 12.\n');
+      process.exit(2);
+    }
+    await cmdPitch(semitones).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+playback
+  .command('loop [start] [end]')
+  .description('A-B loop: "loop <start> <end>" sets points; "loop" prints current points; "loop clear" disables')
+  .action(async (start: string | undefined, end: string | undefined) => {
+    if (start === 'clear') {
+      await cmdLoopClear().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
+    } else if (start !== undefined && end !== undefined) {
+      const a = parseFloat(start);
+      const b = parseFloat(end);
+      if (isNaN(a) || isNaN(b)) {
+        process.stderr.write('Error: <start> and <end> must be numbers (seconds).\n');
+        process.exit(2);
+      }
+      await cmdLoop(a, b).catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
+    } else if (start === undefined) {
+      await cmdLoopSnap().catch((err: Error) => { process.stderr.write(`Error: ${err.message}\n`); process.exit(1); });
+    } else {
+      process.stderr.write('Error: usage: loop <start> <end> | loop | loop clear\n');
+      process.exit(2);
+    }
+  });
+
+playback
+  .command('stop')
+  .description('Stop playback and quit mpv')
+  .action(async () => {
+    await cmdStop().catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+playback
+  .command('status')
+  .description('Show current playback status (track, position, speed, loop points)')
+  .option('--json', 'Output JSON on stdout')
+  .action(async (options: { json?: boolean }) => {
+    const config = await loadConfig();
+    await cmdStatus(IPC_SOCKET_PATH, options.json ?? false, config?.vaultPath).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
   });
 
 // Guitar Tech Group
