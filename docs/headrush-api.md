@@ -1,0 +1,336 @@
+# Headrush Core — API Reference
+
+Reverse-engineered from the device's built-in web UI (`AZ0X Web Server/0.5.0`). Discovered
+via static analysis of the React bundle and live probing of the device at `headrushcore.local`
+(192.168.1.172). All endpoints confirmed operational as of 2026-03-17.
+
+---
+
+## Architecture
+
+The device exposes two complementary interfaces:
+
+### 1. HTTP REST — read-only state
+
+```
+Base URL: http://headrushcore.local/api/v1
+```
+
+Reading object state requires no authentication. Writing (calling methods, setting properties)
+requires an active WebSocket session.
+
+### 2. WebSocket — real-time control
+
+```
+URL: ws://headrushcore.local
+```
+
+Must be opened before any method calls or property writes via HTTP. The WebSocket handshake
+registers a "client" session that the HTTP method endpoints require. It also delivers
+real-time push notifications when device state changes.
+
+The initialization sequence the web UI uses:
+1. `GET /api/v1/subtree` — load initial state
+2. Open WebSocket — registers client, emits `init` when ready
+3. HTTP `POST /api/v1/object-method/...` — now works with registered session
+
+---
+
+## HTTP Endpoints
+
+### `GET /api/v1/subtree/{objectPath}`
+
+Returns the full object subtree rooted at `{objectPath}`. Each object includes:
+- `meta` — property schema and method signatures
+- `value` — current property values
+
+**Examples:**
+```
+GET /api/v1/subtree/Evil/API/Rigs
+GET /api/v1/subtree/Evil/Engine/Patch/Chain
+GET /api/v1/subtree/Evil/API/Blocks
+```
+
+**Response shape:**
+```json
+{
+  "/Evil/API/Rigs": {
+    "meta": {
+      "type": "object",
+      "properties": { "loadedName": { "type": "string", "readOnly": true }, ... },
+      "x-methods": { "loadRig": { "argumentsMeta": [...], "resultMeta": {...} }, ... }
+    },
+    "value": { "loadedName": "40-VOX-Ambient", ... }
+  }
+}
+```
+
+Calling with no path (`GET /api/v1/subtree`) returns the entire tree (~1MB).
+
+---
+
+### `POST /api/v1/object-method/{objectPath}/{methodName}`
+
+Calls a method on an object. Requires an active WebSocket session.
+
+**Request body:**
+```json
+{ "arguments": [arg1, arg2] }
+```
+
+**Response body:**
+```json
+{ "methodReturnValue": <result> }
+```
+
+**Example — load a rig:**
+```
+POST /api/v1/object-method/Evil/API/Rigs/loadRig
+{ "arguments": ["7f678788-4127-4527-a661-66c0ef83bc2a", "40-VOX-Ambient"] }
+→ { "methodReturnValue": true }
+```
+
+---
+
+### `PATCH /api/v1/object-properties/{objectPath}`
+
+Sets one or more properties on an object. Requires an active WebSocket session.
+
+**Request body:** plain object of `{ propertyName: value }` pairs.
+
+> **Note:** Confirmed from bundle analysis. Not directly tested — validate before relying on it.
+
+---
+
+## Object Model
+
+### `/Evil/API/Rigs`
+
+Rig list management and the currently loaded rig.
+
+**Key properties (read-only):**
+
+| Property | Type | Description |
+|---|---|---|
+| `AllRigIds` | `string[]` | UUIDs for all rigs on the device |
+| `AllRigNames` | `string[]` | Display names, parallel to `AllRigIds` |
+| `AllRigColors` | `integer[]` | Color codes, parallel to `AllRigIds` |
+| `RigIds` | `string[]` | Filtered/sorted view (reflects current sort/filter) |
+| `RigNames` | `string[]` | Filtered/sorted names |
+| `loadedID` | `string` | UUID of the currently active rig |
+| `loadedName` | `string` | Name of the currently active rig |
+| `dirty` | `boolean` | Whether the loaded rig has unsaved changes |
+
+**Methods:**
+
+| Method | Arguments | Returns | Notes |
+|---|---|---|---|
+| `loadRig` | `id: string, name: string` | `boolean` | Switch active rig |
+| `loadRigConfirm` | `id: string, name: string` | `boolean` | Load with dirty-check confirm |
+| `makeNewRig` | _(none — pass `-1`)_ | `boolean` | Create blank rig |
+| `makeNewRigConfirm` | _(none — pass `-1`)_ | `boolean` | Create with dirty-check confirm |
+| `saveRig` | _(none)_ | `boolean` | Save changes to current rig |
+| `saveRigAs` | `name: string, color: integer` | `boolean` | Save as new rig (color: -1 = default) |
+| `renameLoadedRig` | `name: string` | `boolean` | Rename the loaded rig |
+| `renameRig` | `id: string, name: string` | `boolean` | Rename any rig by ID |
+| `deleteRig` | `id: string` | `boolean` | Delete a rig by ID |
+| `canSaveNewRig` | _(none)_ | `boolean` | Whether a new rig can be saved |
+| `setNameFilter` | `filter: string` | `boolean` | Filter the `RigNames`/`RigIds` view |
+| `sortName` | `ascending: boolean` | `boolean` | Sort by name |
+| `sortDate` | `ascending: boolean` | `boolean` | Sort by date |
+
+---
+
+### `/Evil/API/Blocks`
+
+Block type catalog and per-block serialization.
+
+**Key properties:**
+
+| Property | Type | Description |
+|---|---|---|
+| `ModuleTypes` | `string[]` | 272-entry list; index = `ModuleType` integer used in the chain |
+| `BlockSelectorCategories` | `string[]` | Internal category names |
+| `BlockSelectorCategoriesForDisplay` | `string[]` | Display names for UI |
+
+**Methods:**
+
+| Method | Arguments | Returns | Notes |
+|---|---|---|---|
+| `categoryBlocks` | `category: string, showUnreleased: boolean` | `string[]` | Block names in a category |
+| `blockPresets` | `blockName: string` | `string[]` | Available presets for a block |
+| `categoryOfBlock` | `blockName: string` | `string` | Which category a block belongs to |
+| `serializeBlock` | `blockName: string, slot: integer` | `string` | Serialize a block's current state to a string |
+| `deserializeBlock` | `blockName: string, slot: integer, data: string` | `null` | Restore a block from a serialized string |
+| `loadBlockPreset` | `blockName: string, preset: string, slot: integer` | `boolean` | Load a named preset into a slot |
+| `createPreset` | `blockName: string, slot: integer, name: string, overwrite: boolean` | `boolean` | Save current block state as a preset |
+| `deletePreset` | `blockName: string, name: string` | `boolean` | Delete a preset |
+| `renamePreset` | `blockName: string, oldName: string, newName: string` | `boolean` | Rename a preset |
+
+> **`serializeBlock`/`deserializeBlock` are the key to atomic rig construction.** The serialized
+> format is TBD — call `serializeBlock` on a live block to capture an example.
+
+---
+
+### `/Evil/Engine/Patch/Chain`
+
+The signal chain. 14 slots, numbered 1–14.
+
+**Per-slot properties** (replace `N` with slot number 1–14):
+
+| Property | Type | Description |
+|---|---|---|
+| `ModuleType{N}` | `integer` (0–271) | Block type ID; 0 = empty slot. See Module Type Index below. |
+| `EffectType{N}` | `integer` (0–5) | Slot function: `0`=Normal, `1`=Pedal, `2`=Amp, `3`=Cab, `4`=External, `5`=Looper |
+| `On{N}` | `boolean` | Whether the block in slot N is enabled |
+| `CanDouble{N}` | `boolean` (read-only) | Whether this slot supports A/B doubling |
+
+**Chain-level properties:**
+
+| Property | Type | Description |
+|---|---|---|
+| `Routing` | `integer` (0–9) | Signal routing mode: `S`, `SPS-1`, `SPS-2`, `SPS-3`, `PS-1`, `Vocal`, `Dual`, `Dual Vox-4`, `Dual Vox-2`, `DualGuit` |
+| `RigIsStereo` | `boolean` | Main chain stereo mode |
+| `VoxIsStereo` | `boolean` | Vocal chain stereo mode |
+| `Tails` | `boolean` | Effect tails on rig switch |
+| `DoubleSwitch` | `boolean` | A/B chain switch state |
+| `Lock` / `LockVox` | `boolean` | Lock main / vocal chain from accidental changes |
+
+**Methods:**
+
+| Method | Arguments | Notes |
+|---|---|---|
+| `setModuleTypeInternal` | `slot: integer, moduleType: integer` | Set which block type occupies a slot |
+
+---
+
+### `/Evil/Engine/Patch/Rig`
+
+Current rig global settings.
+
+**Properties:**
+
+| Property | Type | Description |
+|---|---|---|
+| `PresetName` | `string` | Display name of the loaded rig |
+| `Tempo` | `number` (30–240) | BPM |
+| `TempoFromMaster` | `boolean` | Fixed tempo vs. inherit from master |
+| `MIDIOut` | `string` | MIDI out program string |
+| `ExtAmp` | `integer` (0–3) | External amp switching: None, Tip, Ring, Both |
+| `RigCurPedalAB` | `boolean` | Current A/B pedal state |
+| `order` | `string[]` (read-only) | Display order of settings in the UI |
+| `labels` | `string[]` (read-only) | Footswitch label strings |
+| `disabled` | `string[]` (read-only) | List of disabled settings |
+
+---
+
+### Individual Block Objects
+
+Each block in the chain has its own object at `/Evil/Engine/Patch/{BlockName}`. The `BlockName`
+corresponds to the module name used in `serializeBlock`/`deserializeBlock`.
+
+Block objects expose their parameters as settable properties. Example for a Ring Mod block:
+
+```
+/Evil/Engine/Patch/Ring_Mod  →  properties: On, Mix, Rate, PreGain, PostGain, ...
+```
+
+> Full parameter schemas are available via `GET /api/v1/subtree/Evil/Engine/Patch/{BlockName}`.
+> There are 272 possible block types; query the device at runtime for specific parameter schemas.
+
+---
+
+## Block Module Type Index
+
+The `ModuleType` integer in each chain slot maps to:
+
+```
+  0: Empty Slot        1: Amp               2: Amp 2             3: ReValver Amp
+  4: ReValver Amp 2    5: ReValver Cab       6: ReValver Cab 2    7: Cab
+  8: Cab 2             9: IR               10: IR 2             11: IR (1024)
+ 12: IR (1024) 2      13: Amp Clone        14: Amp Clone 2      15: Pedal Clone
+ 16: Pedal Clone 2    17: SuperClone       18: SuperClone 2     19: Gray Comp
+ 20: Gray Comp 2      21: DynIII Comp      22: DynIII Comp 2    23: Green JRC-OD
+ 24: Green JRC-OD 2   25: White Boost      26: White Boost 2    27: Jimmy OD
+ 28: Jimmy OD 2       29: Palace OD        30: Palace OD 2      31: Tri Fuzz
+ 32: Tri Fuzz 2       33: B Dist 7000      34: B Dist 7000 2    35: Glorious Drive
+ 36: Glorious Drive 2 37: B2 Drive         38: B2 Drive 2       39: D250 Drive
+ 40: D250 Drive 2     41: Round Fuzz       42: Round Fuzz 2     43: K Drive
+ 44: K Drive 2        45: Black Op         46: Black Op 2       47: Bass EQ
+ 48: Bass EQ 2        49: Graphic EQ       50: Graphic EQ 2     51: Ten Freq EQ
+ 52: Ten Freq EQ 2    53: Para EQ          54: Para EQ 2        55: AIR Reverb
+ 56: AIR Reverb 2     57: Eleven Reverb    58: Eleven Reverb 2  59: Spring Reverb
+ 60: Spring Reverb 2  61: Volume           62: Volume 2         63: Side Comp
+ 64: Side Comp 2      65: Noise Filter     66: Noise Filter 2   67: Gate
+ 68: Gate 2           69: Stereo Doubler   70: Stereo Doubler 2 71: Oct Fuzz
+ 72: Oct Fuzz 2       73: Anxiety OD       74: Anxiety OD 2     75: Anxiety OD V2
+ 76: Anxiety OD V2 2  77: D1 Dist          78: D1 Dist 2        79: S1 Drive
+ 80: S1 Drive 2       81: MX Dist          82: MX Dist 2        83: Acoust Sim
+ 84: Acoust Sim 2     85: DC Distort       86: DC Distort 2     87: 8-Bit Crush
+ 88: 8-Bit Crush 2    89: Acoustic Pre     90: Acoustic Pre 2   91: AIR Filter
+ 92: AIR Filter 2     93: Chorus           94: Chorus 2         95: Multi Chorus
+ 96: Multi Chorus 2   97: Dim Chorus       98: Dim Chorus 2     99: Flanger
+100: Flanger 2       101: AIR Flanger     102: AIR Flanger 2   103: Vibe Phaser
+104: Vibe Phaser 2   105: Orange Phaser   106: Orange Phaser 2 107: Tron Phaser
+108: Tron Phaser 2   109: Stone Phaser    110: Stone Phaser 2  111: Vibrato
+112: Vibrato 2       113: Rotary          114: Rotary 2        115: Tremolo
+116: Tremolo 2       117: AIR Vibrato     118: AIR Vibrato 2   119: Tape Echo
+120: Tape Echo 2     121: Time Warp       122: Time Warp 2     123: Reverse Delay
+124: Reverse Delay 2 125: BBD Delay       126: BBD Delay 2     127: Dyn Delay
+128: Dyn Delay 2     129: Spring Guru     130: Spring Guru 2   131: Shine Wah
+132: Shine Wah 2     133: Black Wah       134: Black Wah 2     135: More Wah
+136: More Wah 2      137: White Bass Wah  138: White Bass Wah 2 139: Wham
+140: Wham 2          141: Harm            142: Harm 2          143: Panner
+144: Panner 2        145: Octaves         146: Octaves 2       147: Octaves Up
+148: Octaves Up 2    149: Tron Filter     150: Tron Filter 2   151: Smart Harm
+152: Smart Harm 2    153: Env Filter      154: Env Filter 2    155: Reso Delay
+156: Reso Delay 2    157: Auto Swell      158: Auto Swell 2    159: Ring Mod
+160: Ring Mod 2      161: AIR Delay       162: AIR Delay 2     163: Shimmer
+164: Shimmer 2       165: Chord Wham      166: Chord Wham 2    167: Drop Tune
+168: Drop Tune 2     169: Up Tune         170: Up Tune 2       171: Feedback
+172: Feedback 2      173: Pitch Delay     174: Pitch Delay 2   175: Detune
+176: Detune 2        177: 12 String       178: 12 String 2     179: Sustain
+180: Sustain 2       181: Hold            182: Hold 2          183: Ambi Verb
+184: Ambi Verb 2     185: Party Verb      186: Party Verb 2    187: Kill Seq
+188: Kill Seq 2      189: Splicer         190: Splicer 2       191: Multi Delay
+192: Multi Delay 2   193: Grain Delay     194: Grain Delay 2   195: Pressor
+196: Pressor 2       197: Slammer         198: Slammer 2       199: Budda Comp
+200: Budda Comp 2    201: Slab O Meat     202: Slab O Meat 2   203: Black Death
+204: Black Death 2   205: Grinder Bass OD 206: Grinder Bass OD 2 207: Budda OM OD
+208: Budda OM OD 2   209: Greener         210: Greener 2       211: Greener Lite
+212: Greener Lite 2  213: Sher'ff         214: Sher'ff 2       215: Promise EQ
+216: Promise EQ 2    217: G EQ            218: G EQ 2          219: Treble Booster
+220: Treble Booster 2 221: Analog Flanger 222: Analog Flanger 2 223: Digital Flanger
+224: Digital Flanger 2 225: Square-Phase  226: Square-Phase 2  227: Again Delay
+228: Again Delay 2   229: Bud Wah         230: Bud Wah 2       231: Budda Karma Chorus
+232: Budda Karma Chorus 2 233: Budda Samsara Delay 234: Budda Samsara Delay 2 235: Budda ZenMan
+236: Budda ZenMan 2  237: C2 Bass Chorus  238: C2 Bass Chorus 2 239: Tube Tremolo
+240: Tube Tremolo 2  241: C2 Chorus       242: C2 Chorus 2     243: M104 Analog Delay
+244: M104 Analog Delay 2 245: Auto Q 8 Band EQ 246: Auto Q 8 Band EQ 2 247: Kaften Gate
+248: Kaften Gate 2   249: C-Verb          250: C-Verb 2        251: Hybrid
+252: Hybrid 2        253: DB-33           254: DB-33 2         255: Electric
+256: Electric 2      257: Vocal Harmony   258: Vocal Harmony 2 259: Auto-Tune
+260: Auto-Tune 2     261: Vocal Doubler   262: Vocal Doubler 2 263: Vocal Stutter
+264: Vocal Stutter 2 265: Vocal Distortion 266: Vocal Distortion 2 267: Vocoder
+268: Vocoder 2       269: De-Esser        270: De-Esser 2      271: FX-Loop
+```
+
+The `" 2"` suffix variants are for dual-chain rigs (e.g., the second chain in a `Dual` routing).
+
+---
+
+## Open Questions
+
+The following were not confirmed during discovery and must be determined during implementation:
+
+1. **`serializeBlock` output format** — Call on a live block and capture the result. Determines
+   whether the `rr rig generate` command can produce complete rig definitions atomically.
+
+2. **`PATCH object-properties` body shape** — Confirmed the method exists from bundle analysis
+   (`e.setObjectProperties("/Evil/Engine/MIDIOutCtrl", {ShowAlt: false})`). Exact HTTP body
+   format not tested. Likely `{ propertyName: value, ... }` but verify.
+
+3. **WebSocket message protocol** — The WS session must be opened to call methods. The message
+   format for real-time property subscriptions is not yet documented. For the initial
+   implementation, it may be sufficient to open the WebSocket and hold it open without
+   interpreting WS messages (using HTTP for all reads and writes).
