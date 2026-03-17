@@ -1,0 +1,48 @@
+{
+  "_comment": "Rig 'Wd4' — SPS-1 routing with SuperClone, IR, ReValver Amp, Cab. Captured 2026-03-17.",
+  "_notes": [
+    "SPS-1 routing: Series/Parallel Split-1. Non-contiguous slot usage is intentional.",
+    "LoadedClone and IR fields are empty in serialized data — they are runtime properties set separately after deserialization via PATCH object-properties.",
+    "type:8 = file path / display-name string (read-only from device perspective). Set via PATCH, not via serializeBlock.",
+    "Built-in IRs use relative paths. USB files use absolute paths starting with /media/FILES/."
+  ],
+  "meta": {
+    "name": "Wd4",
+    "tempo": 0.4280952215194702,
+    "tempoFromMaster": true,
+    "routing": 1,
+    "isStereo": true,
+    "voxIsStereo": true,
+    "tails": true
+  },
+  "chain": [
+    { "slot":  2, "moduleType":  23, "blockName": "Green JRC-OD",  "effectType": 0 },
+    { "slot":  4, "moduleType":  85, "blockName": "DC Distort",     "effectType": 0 },
+    { "slot":  5, "moduleType": 199, "blockName": "Budda Comp",     "effectType": 0 },
+    { "slot":  6, "moduleType":  17, "blockName": "SuperClone",     "effectType": 0, "fileRef": { "prop": "LoadedClone", "path": "/media/FILES/Tone Junkie/JA100 1 SuperClone.sc", "displayName": "JA100 1 SuperClone" } },
+    { "slot":  7, "moduleType":   7, "blockName": "Cab",            "effectType": 3 },
+    { "slot": 10, "moduleType":   3, "blockName": "ReValver Amp",   "effectType": 2 },
+    { "slot": 11, "moduleType":   9, "blockName": "IR",             "effectType": 0, "fileRef": { "prop": "IR", "path": "Impulse Responses/HeadRush/Tangerine412/Tangerine412_141_Balanced.wav", "displayName": "Tangerine412_141_Balanced", "note": "Relative path = built-in device IR" } },
+    { "slot": 13, "moduleType":  53, "blockName": "Para EQ",        "effectType": 0 }
+  ],
+  "fileRefs": {
+    "_note": "File references are set via PATCH /api/v1/object-properties/Evil/Engine/Patch/{BlockObjectName} after placing blocks in the chain. They do NOT appear in serializeBlock output.",
+    "SuperClone": {
+      "LoadedClone": "/media/FILES/Tone Junkie/JA100 1 SuperClone.sc",
+      "CloneName": "JA100 1 SuperClone"
+    },
+    "IR": {
+      "IR": "Impulse Responses/HeadRush/Tangerine412/Tangerine412_141_Balanced.wav",
+      "IRName": "Tangerine412_141_Balanced"
+    }
+  },
+  "blocks": {
+    "Green JRC-OD": { "data": { "Green JRC-OD": { "childorder": ["Drive","Tone","Level","In-Bus","PreGain","PostGain","SltEQOn","SltEQHP","SltEQLP","SltEQF","SltEQG","SltEQQ","SltMix"], "children": { "Drive":{"type":0,"value":30},"Tone":{"type":0,"value":67},"Level":{"type":0,"value":92},"In-Bus":{"type":4,"string":"Both"},"PreGain":{"type":0,"value":0},"PostGain":{"type":0,"value":0},"SltEQOn":{"type":1,"state":false},"SltEQHP":{"type":0,"value":25},"SltEQLP":{"type":0,"value":16000},"SltEQF":{"type":0,"value":566},"SltEQG":{"type":0,"value":0},"SltEQQ":{"type":0,"value":0.2},"SltMix":{"type":0,"value":100} } } }, "info":{"version":"1.0.9"} },
+    "DC Distort": { "data": { "DC Distort": { "childorder": ["Gain","Treble","Bass","Volume","In-Bus","PreGain","PostGain","SltEQOn","SltEQHP","SltEQLP","SltEQF","SltEQG","SltEQQ","SltMix"], "children": { "Gain":{"type":0,"value":24},"Treble":{"type":0,"value":80},"Bass":{"type":0,"value":64},"Volume":{"type":0,"value":15},"In-Bus":{"type":4,"string":"Both"},"PreGain":{"type":0,"value":0},"PostGain":{"type":0,"value":0},"SltEQOn":{"type":1,"state":false},"SltEQHP":{"type":0,"value":25},"SltEQLP":{"type":0,"value":16000},"SltEQF":{"type":0,"value":566},"SltEQG":{"type":0,"value":0},"SltEQQ":{"type":0,"value":0.2},"SltMix":{"type":0,"value":100} } } }, "info":{"version":"1.0.9"} },
+    "Budda Comp": { "data": { "Budda Comp": { "childorder": ["Gain","Level","Compression","Attack","In-Bus","PreGain","PostGain","SltEQOn","SltEQHP","SltEQLP","SltEQF","SltEQG","SltEQQ","SltMix"], "children": { "Gain":{"type":0,"value":100},"Level":{"type":0,"value":100},"Compression":{"type":0,"value":73},"Attack":{"type":0,"value":59},"In-Bus":{"type":4,"string":"Both"},"PreGain":{"type":0,"value":0},"PostGain":{"type":0,"value":0},"SltEQOn":{"type":1,"state":false},"SltEQHP":{"type":0,"value":25},"SltEQLP":{"type":0,"value":16000},"SltEQF":{"type":0,"value":566},"SltEQG":{"type":0,"value":0},"SltEQQ":{"type":0,"value":0.2},"SltMix":{"type":0,"value":100} } } }, "info":{"version":"1.0.9"} },
+    "SuperClone": { "_note": "LoadedClone is empty in serialized form. Set via PATCH object-properties.", "data": { "SuperClone": { "childorder": ["DoubleMode","LoadedClone","CabOff","Gain","Bass","Mid","Treble","Presence","Master","Chug","Sag","CloneName","CloneType","Width","Balance","In-Bus","PreGain","PostGain","SltEQOn","SltEQHP","SltEQLP","SltEQF","SltEQG","SltEQQ","SltMix"], "children": { "DoubleMode":{"type":1,"state":false},"LoadedClone":{"type":8,"string":""},"CabOff":{"type":1,"state":false},"Gain":{"type":0,"value":50},"Bass":{"type":0,"value":50},"Mid":{"type":0,"value":50},"Treble":{"type":0,"value":50},"Presence":{"type":0,"value":50},"Master":{"type":0,"value":0},"Chug":{"type":0,"value":0},"Sag":{"type":0,"value":0},"CloneName":{"type":8,"string":""},"CloneType":{"type":4,"string":"Amp"},"Width":{"type":0,"value":100},"Balance":{"type":0,"value":0},"In-Bus":{"type":4,"string":"Both"},"PreGain":{"type":0,"value":0},"PostGain":{"type":0,"value":0},"SltEQOn":{"type":1,"state":false},"SltEQHP":{"type":0,"value":25},"SltEQLP":{"type":0,"value":16000},"SltEQF":{"type":0,"value":566},"SltEQG":{"type":0,"value":0},"SltEQQ":{"type":0,"value":0.2},"SltMix":{"type":0,"value":100} } } }, "info":{"version":"1.0.9"} },
+    "Cab": { "data": { "Cab": { "childorder": ["DoubleMode","CabType","MicType","OnAxis","Breakup","OutGain","AmpCompGain","Width","Balance","In-Bus","PreGain","PostGain","SltEQOn","SltEQHP","SltEQLP","SltEQF","SltEQG","SltEQQ","SltMix"], "children": { "DoubleMode":{"type":1,"state":false},"CabType":{"type":4,"string":"2x12 Silver Cone"},"MicType":{"type":4,"string":"Dyn 7"},"OnAxis":{"type":1,"state":false},"Breakup":{"type":0,"value":0},"OutGain":{"type":0,"value":0},"AmpCompGain":{"type":0,"value":14.6},"Width":{"type":0,"value":100},"Balance":{"type":0,"value":0},"In-Bus":{"type":4,"string":"Both"},"PreGain":{"type":0,"value":0},"PostGain":{"type":0,"value":0},"SltEQOn":{"type":1,"state":false},"SltEQHP":{"type":0,"value":25},"SltEQLP":{"type":0,"value":16000},"SltEQF":{"type":0,"value":566},"SltEQG":{"type":0,"value":0},"SltEQQ":{"type":0,"value":0.2},"SltMix":{"type":0,"value":100} } } }, "info":{"version":"1.0.9"} },
+    "ReValver Amp": { "data": { "ReValver Amp": { "childorder": ["DoubleMode","TremSync","Type","Bright","Bottom","MidBoost","Intensity","Level","Treble","Mid","MidFreq","Bass","Damping","Presence","Resonance","GainA","GainB","GainC","TremSpeed","TremDepth","Master","Tremolo","Width","Balance","Trim","PreGain","PostGain","SltEQOn","SltEQHP","SltEQLP","SltEQF","SltEQG","SltEQQ","SltMix"], "children": { "DoubleMode":{"type":1,"state":false},"TremSync":{"type":1,"state":false},"Type":{"type":4,"string":"62 BluesMaker"},"Bright":{"type":1,"state":false},"Bottom":{"type":1,"state":false},"MidBoost":{"type":1,"state":false},"Intensity":{"type":0,"value":50},"Level":{"type":0,"value":50},"Treble":{"type":0,"value":50},"Mid":{"type":0,"value":50},"MidFreq":{"type":0,"value":1610},"Bass":{"type":0,"value":50},"Damping":{"type":4,"string":"Tight"},"Presence":{"type":0,"value":50},"Resonance":{"type":0,"value":50},"GainA":{"type":0,"value":50},"GainB":{"type":0,"value":50},"GainC":{"type":0,"value":50},"TremSpeed":{"type":0,"value":5.19},"TremDepth":{"type":0,"value":0},"Master":{"type":0,"value":50},"Tremolo":{"type":1,"state":true},"Width":{"type":0,"value":100},"Balance":{"type":0,"value":0},"Trim":{"type":0,"value":0},"PreGain":{"type":0,"value":0},"PostGain":{"type":0,"value":0},"SltEQOn":{"type":1,"state":false},"SltEQHP":{"type":0,"value":25},"SltEQLP":{"type":0,"value":16000},"SltEQF":{"type":0,"value":566},"SltEQG":{"type":0,"value":0},"SltEQQ":{"type":0,"value":0.2},"SltMix":{"type":0,"value":100} } } }, "info":{"version":"1.0.9"} },
+    "IR": { "_note": "IR path is empty in serialized form. Set via PATCH object-properties.", "data": { "IR": { "childorder": ["DoubleMode","IR","IRName","Gain","HiCut","LoCut","Mix","Width","Balance","In-Bus","PreGain","PostGain","SltEQOn","SltEQHP","SltEQLP","SltEQF","SltEQG","SltEQQ","SltMix"], "children": { "DoubleMode":{"type":1,"state":false},"IR":{"type":8,"string":""},"IRName":{"type":8,"string":"NO FILES"},"Gain":{"type":0,"value":0},"HiCut":{"type":0,"value":20000},"LoCut":{"type":0,"value":20},"Mix":{"type":0,"value":100},"Width":{"type":0,"value":100},"Balance":{"type":0,"value":0},"In-Bus":{"type":4,"string":"Both"},"PreGain":{"type":0,"value":0},"PostGain":{"type":0,"value":0},"SltEQOn":{"type":1,"state":false},"SltEQHP":{"type":0,"value":25},"SltEQLP":{"type":0,"value":16000},"SltEQF":{"type":0,"value":566},"SltEQG":{"type":0,"value":0},"SltEQQ":{"type":0,"value":0.2},"SltMix":{"type":0,"value":100} } } }, "info":{"version":"1.0.9"} }
+  }
+}

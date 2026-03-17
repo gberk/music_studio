@@ -385,8 +385,23 @@ USB storage is mounted at `/media/FILES`. Example file tree:
       Fender Pro Reverb/  Marshall 1960AV/  Marshall 1960BHW/
 ```
 
-The exact string format used in `LoadedClone` and `IR` when a file is loaded is TBD —
-observe a rig that has one of these blocks populated to capture an example.
+**File path formats confirmed:**
+- USB SuperClone: `/media/FILES/Tone Junkie/JA100 1 SuperClone.sc` — absolute path, `.sc` extension
+- Built-in IR: `Impulse Responses/HeadRush/Tangerine412/Tangerine412_141_Balanced.wav` — relative path (no leading `/`), internal device storage
+- USB IR: expected `/media/FILES/IR/...path.../filename.wav` (absolute, not yet confirmed)
+- Amp/Cab/ReValver presets: just the display name string (e.g. `"+1x15 Open Back"`) set via `PresetName`
+
+**Critical:** file paths are **not included in `serializeBlock` output** — `LoadedClone` and
+`IR` appear as `{"type": 8, "string": ""}` in serialized data regardless of what is loaded.
+They must be set as a separate step via `PATCH object-properties` after placing the block.
+
+**`type: 8`** — file path / device display string. Cannot be set via `deserializeBlock`.
+Use `PATCH /api/v1/object-properties/Evil/Engine/Patch/{BlockObjectName}` with
+`{"LoadedClone": "/media/FILES/..."}` or `{"IR": "Impulse Responses/..."}`.
+
+Complete rig examples with file references:
+- `docs/headrush-rig-example.json` — vocal/ambient rig ("40-VOX-Ambient"), Vocal routing
+- `docs/headrush-rig-example-2.json` — guitar rig ("Wd4"), SPS-1 routing, SuperClone + IR
 
 ## Open Questions
 
@@ -394,5 +409,27 @@ observe a rig that has one of these blocks populated to capture an example.
    (`e.setObjectProperties("/Evil/Engine/MIDIOutCtrl", {ShowAlt: false})`). Exact HTTP body
    format not tested. Likely `{ propertyName: value, ... }` but verify before relying on it.
 
-2. **`LoadedClone` / `IR` file path format** — Need to observe a loaded Amp Clone, SuperClone,
-   or IR block to see what the string value looks like (absolute path? relative? UUID?).
+2. **Routing type slot layouts** — Only `Vocal` (routing=5) and `SPS-1` (routing=1) have been
+   captured as examples. The remaining routing types need live rig captures to document which
+   slots belong to which signal path branch:
+
+   | Value | Name      | Status |
+   |-------|-----------|--------|
+   | 0     | S         | ✓ captured (`headrush-rig-example-3.json`) — all blocks in single series path, gaps in slot numbering are just empty slots |
+   | 1     | SPS-1     | ✓ captured (`headrush-rig-example-2.json`) |
+   | 2     | SPS-2     | not captured |
+   | 3     | SPS-3     | not captured |
+   | 4     | PS-1      | not captured |
+   | 5     | Vocal     | ✓ captured (`headrush-rig-example.json`) |
+   | 6     | Dual      | not captured — priority: useful for stereo/dual-amp rigs |
+   | 7     | Dual Vox-4| not captured |
+   | 8     | Dual Vox-2| not captured |
+   | 9     | DualGuit  | not captured — priority: common guitar+vocal path |
+
+   For each uncaptured routing: load a rig using it, then run
+   `GET /api/v1/subtree/Evil/Engine/Patch/Chain` and record which `ModuleType{N}` slots are
+   occupied and what their `EffectType{N}` values are. Add a rig example JSON to `docs/`.
+
+3. **Amp Clone file extension** — SuperClone uses `.sc`. Amp Clone and Pedal Clone file
+   extensions not yet confirmed. Load a rig with an Amp Clone from USB to capture the
+   `LoadedClone` path format.
