@@ -1,2 +1,3 @@
 project: RiffRaft
+github_repo_url: https://github.com/gberk/music_studio
 phases: [spec, code]
