@@ -1,66 +1,137 @@
-name: Baton Agent
+name: Baton Pipeline
 
 on:
-  pull_request_review:
-    types: [submitted]
-  pull_request:
-    types: [closed]
+  workflow_dispatch:
+    inputs:
+      stem:
+        description: 'CO stem (e.g. feat_my_feature)'
+        required: true
+      phase:
+        description: 'Phase (spec, code)'
+        required: true
+        default: 'spec'
+      iteration:
+        description: 'Iteration number'
+        required: true
+        default: '1'
+      pr_url:
+        description: 'PR URL (revision rounds only)'
+        required: false
+        default: ''
+
+  pull_request_target:
+    types: [labeled, closed]
+    branches: ['co/*/base']
 
 jobs:
-  changes-requested:
-    if: >
-      github.event_name == 'pull_request' &&
-      github.event.action == 'labeled' &&
-      github.event.label.name == 'baton:revise'
+  run-phase:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: self-hosted
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-tags: true
+      - name: Sync repo
+        working-directory: ${{ vars.BATON_REPO_PATH }}
+        run: git fetch origin
 
-      - name: Extract CO stem from PR body
-        id: stem
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
+      - name: Run dispatch
+        working-directory: ${{ vars.BATON_REPO_PATH }}
         run: |
-          STEM=$(printf '%s' "$PR_BODY" | grep -oE 'baton:stem=[a-zA-Z0-9_]+' | cut -d= -f2 | head -1 || true)
-          echo "stem=$STEM" >> "$GITHUB_OUTPUT"
+          ARGS="--stem ${{ inputs.stem }} --phase ${{ inputs.phase }} --iteration ${{ inputs.iteration }}"
+          if [ -n "${{ inputs.pr_url }}" ]; then
+            ARGS="$ARGS --pr-url ${{ inputs.pr_url }}"
+          fi
+          baton dispatch $ARGS
 
-      - name: Fetch baton refs
-        run: git fetch origin 'refs/baton/*:refs/baton/*'
+  advance-phase:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged == true
+    runs-on: self-hosted
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Sync repo
+        working-directory: ${{ vars.BATON_REPO_PATH }}
+        run: git fetch origin
 
-      - name: Populate local working copy
-        run: baton pull
+      - name: Determine stem and phase
+        run: |
+          BASE_REF="${{ github.event.pull_request.base.ref }}"
+          HEAD_REF="${{ github.event.pull_request.head.ref }}"
+          STEM_BASE="${BASE_REF#co/}"
+          STEM="${STEM_BASE%/base}"
+          PHASE="${HEAD_REF#co/${STEM}/}"
+          echo "stem=$STEM" >> $GITHUB_ENV
+          echo "phase=$PHASE" >> $GITHUB_ENV
 
-      - name: Dispatch change-request round
-        if: steps.stem.outputs.stem != ''
-        run: baton handoff --spec "${{ steps.stem.outputs.stem }}" --changes-requested
+      - name: Tag the merge commit
+        working-directory: ${{ vars.BATON_REPO_PATH }}
+        run: |
+          git fetch origin
+          git tag "co/${{ env.stem }}/${{ env.phase }}" "${{ github.event.pull_request.merge_commit_sha }}"
+          git push origin "refs/tags/co/${{ env.stem }}/${{ env.phase }}"
+
+      - name: Advance to next phase or finalize
+        working-directory: ${{ vars.BATON_REPO_PATH }}
+        run: |
+          NEXT=$(baton next-phase --current "${{ env.phase }}" 2>/dev/null || echo "")
+          if [ -z "$NEXT" ]; then
+            gh pr create \
+              --title "co: ${{ env.stem }}" \
+              --body "All phases complete. Merging change order \`${{ env.stem }}\` to main." \
+              --base main \
+              --head "co/${{ env.stem }}/base" \
+              --repo "${{ github.repository }}"
+          else
+            git push origin "origin/co/${{ env.stem }}:refs/heads/co/${{ env.stem }}/$NEXT"
+            gh workflow run baton.yml \
+              --ref main \
+              -f stem="${{ env.stem }}" \
+              -f phase="$NEXT" \
+              -f iteration=1 \
+              --repo "${{ github.repository }}"
+          fi
+
+  handle-revise:
+    if: >
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'baton:revise'
+    runs-on: self-hosted
+    permissions:
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Sync repo
+        working-directory: ${{ vars.BATON_REPO_PATH }}
+        run: git fetch origin
+
+      - name: Extract stem, phase, and PR URL
+        run: |
+          BASE_REF="${{ github.event.pull_request.base.ref }}"
+          HEAD_REF="${{ github.event.pull_request.head.ref }}"
+          STEM_BASE="${BASE_REF#co/}"
+          STEM="${STEM_BASE%/base}"
+          PHASE="${HEAD_REF#co/${STEM}/}"
+          echo "stem=$STEM" >> $GITHUB_ENV
+          echo "phase=$PHASE" >> $GITHUB_ENV
+          echo "pr_url=${{ github.event.pull_request.html_url }}" >> $GITHUB_ENV
+
+      - name: Dispatch revision
+        run: |
+          gh workflow run baton.yml \
+            --ref main \
+            -f stem="${{ env.stem }}" \
+            -f phase="${{ env.phase }}" \
+            -f iteration=2 \
+            -f pr_url="${{ env.pr_url }}" \
+            --repo "${{ github.repository }}"
 
       - name: Remove baton:revise label
-        if: steps.stem.outputs.stem != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr edit "${{ github.event.pull_request.number }}" --remove-label "baton:revise"
-
-
-  pr-merged:
-    if: >
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.merged == true
-    runs-on: self-hosted
-    steps:
-      - name: Extract CO stem from PR body
-        id: stem
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          STEM=$(printf '%s' "$PR_BODY" | grep -oE 'baton:stem=[a-zA-Z0-9_]+' | cut -d= -f2 | head -1 || true)
-          echo "stem=$STEM" >> "$GITHUB_OUTPUT"
-
-      - name: Complete change order
-        if: steps.stem.outputs.stem != ''
-        run: baton complete "${{ steps.stem.outputs.stem }}"
+        run: gh pr edit "${{ github.event.pull_request.number }}" --remove-label "baton:revise" --repo "${{ github.repository }}"
