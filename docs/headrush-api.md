@@ -319,18 +319,80 @@ The `" 2"` suffix variants are for dual-chain rigs (e.g., the second chain in a 
 
 ---
 
+## Block Serialization Format
+
+`serializeBlock(blockName, dualSlot)` returns a JSON string. `dualSlot` is **1** for the primary
+chain, **2** for the secondary chain in a Dual routing — it is **not** the position in the signal
+chain.
+
+```json
+{
+  "data": {
+    "Para EQ": {
+      "childorder": ["Type1", "Gain1", "Freq1", "Q1", ...],
+      "children": {
+        "Gain1":  { "type": 0, "value": -9 },
+        "SltEQOn":{ "type": 1, "state": false },
+        "Type1":  { "type": 4, "string": "Shelf" }
+      }
+    }
+  },
+  "info": { "version": "1.0.9" }
+}
+```
+
+**Child value types:**
+- `type: 0` — numeric (`value` field). Units match the `display_format` in the schema (Hz, dB, %, ms, etc.). Use actual display-unit values, not normalized 0..1.
+- `type: 1` — boolean (`state` field: `true`/`false`)
+- `type: 4` — enum string (`string` field). Must be one of the `options` values from the schema.
+
+A complete rig document is in `docs/headrush-rig-example.json`. All 136 primary block type
+schemas (with parameter ranges, units, and enum options) are in `docs/headrush-block-schemas.json`.
+
+## Rig Construction Workflow
+
+The correct approach for programmatic rig construction (e.g., from `rr rig generate`):
+
+1. `POST /object-method/Evil/API/Rigs/makeNewRig` `{"arguments": [-1]}` — create a new blank rig
+2. For each block slot: `POST /object-method/Evil/Engine/Patch/Chain/setModuleTypeInternal` `{"arguments": [slotNumber, moduleTypeId]}`
+3. For each block's parameters: `PATCH /object-properties/Evil/Engine/Patch/{BlockObjectName}` with the parameter values
+4. Set rig-level properties (name, tempo, routing): `PATCH /object-properties/Evil/Engine/Patch/Rig`
+5. `POST /object-method/Evil/API/Rigs/saveRigAs` `{"arguments": ["Rig Name", -1]}`
+
+Block object names use underscores for spaces (e.g., "Para EQ" → `Para_EQ`). The block name in
+`serializeBlock` uses spaces (the original name from the `ModuleTypes` list).
+
+**Note on `deserializeBlock`:** This restores a single block from a previously serialized string
+and requires the block to be the currently active/selected block on the device screen. It is
+not suitable for batch rig construction — use the `PATCH object-properties` approach instead.
+
+## Clone and IR Blocks
+
+Clone blocks (`Amp_Clone`, `Pedal_Clone`, `SuperClone`) and IR blocks (`IR`, `IR_(1024)`) reference
+external files via string properties:
+
+- **Clone blocks:** `LoadedClone` (string) — path to the `.hrac` or similar clone file
+- **IR blocks:** `IR` (string) — path to the `.wav` IR file
+
+USB storage is mounted at `/media/FILES`. Example file tree:
+```
+/media/FILES/
+  IR/IR/
+    FREE TJ Ai IR Pack Dec 2024/
+      3 Fav IRs/44.1k/  48k/  96k/
+      TJ Scumback 2x12 M75 Pack/44.1k/  48k/  96k/
+    RJ Electric IR Pack/
+      Fender Pro Reverb/  Marshall 1960AV/  Marshall 1960BHW/
+```
+
+The exact string format used in `LoadedClone` and `IR` when a file is loaded is TBD —
+observe a rig that has one of these blocks populated to capture an example.
+
 ## Open Questions
 
-The following were not confirmed during discovery and must be determined during implementation:
-
-1. **`serializeBlock` output format** — Call on a live block and capture the result. Determines
-   whether the `rr rig generate` command can produce complete rig definitions atomically.
-
-2. **`PATCH object-properties` body shape** — Confirmed the method exists from bundle analysis
+1. **`PATCH object-properties` body shape** — Confirmed from bundle analysis
    (`e.setObjectProperties("/Evil/Engine/MIDIOutCtrl", {ShowAlt: false})`). Exact HTTP body
-   format not tested. Likely `{ propertyName: value, ... }` but verify.
+   format not tested. Likely `{ propertyName: value, ... }` but verify before relying on it.
 
-3. **WebSocket message protocol** — The WS session must be opened to call methods. The message
-   format for real-time property subscriptions is not yet documented. For the initial
-   implementation, it may be sufficient to open the WebSocket and hold it open without
-   interpreting WS messages (using HTTP for all reads and writes).
+2. **`LoadedClone` / `IR` file path format** — Need to observe a loaded Amp Clone, SuperClone,
+   or IR block to see what the string value looks like (absolute path? relative? UUID?).
