@@ -110,6 +110,35 @@ PUT /api/v1/object-properties/Evil/Engine/Patch/AIR_Reverb
 
 ## Object Model
 
+### `/Evil/API/Setlists`
+
+Setlist management — groups of rigs organized by the user.
+
+**Key properties (read-only):**
+
+| Property | Type | Description |
+|---|---|---|
+| `SetlistIds` | `string[]` | UUIDs for all setlists |
+| `SetlistNames` | `string[]` | Display names, parallel to `SetlistIds` |
+| `SetlistCounts` | `integer[]` | Number of rigs in each setlist, parallel to `SetlistIds` |
+| `loadedID` | `string` | UUID of the currently active setlist (empty if none) |
+| `loadedName` | `string` | Name of the currently active setlist |
+
+**Methods:**
+
+| Method | Arguments | Returns | Notes |
+|---|---|---|---|
+| `loadSetlist` | `id: string, confirm: boolean` | `boolean` | Load a setlist (confirm=true for dirty-check) |
+| `saveSetlist` | `id: string, name: string` | `string` | Save/update a setlist |
+| `getSetlist` | `id: string` | `string` | Get setlist data by ID |
+| `deleteSetlist` | `id: string` | `boolean` | Delete a setlist |
+| `renameSetlist` | `id: string, name: string` | `boolean` | Rename a setlist |
+| `deleteSetlistRig` | `id: string` | `boolean` | Remove a rig from the current setlist |
+| `numSetlistsContainingRig` | `id: string` | `integer` | How many setlists contain a given rig |
+| `deleteRigFromCloudSetlist` | `id: string` | `boolean` | Remove a rig from the cloud setlist |
+
+---
+
 ### `/Evil/API/Rigs`
 
 Rig list management and the currently loaded rig.
@@ -227,6 +256,148 @@ Current rig global settings.
 | `order` | `string[]` (read-only) | Display order of settings in the UI |
 | `labels` | `string[]` (read-only) | Footswitch label strings |
 | `disabled` | `string[]` (read-only) | List of disabled settings |
+
+---
+
+### `/Evil/Engine/FootSwitch`
+
+Footswitch assignments, modes, and scene snapshots. This is rig-specific state that must be
+included in `RigDefinition` and captured during `exportRig()`.
+
+**Device note:** The Headrush Core has 5 physical footswitches; the Prime has 10. The API exposes
+10 switch slots in both cases — on the Core, switches 6–10 are the "B bank" accessed by holding
+a switch (unconfirmed, needs live test).
+
+**Scene ↔ switch mapping:** Scene N corresponds directly to Switch N. The scene label is stored
+in `FootSwitchText{N}`. All 10 scene slots are always populated by the device regardless of
+whether the corresponding switch is in Scene mode — inactive switches just have all slot modes at 0.
+
+**Per-switch properties** (replace `N` with switch number 1–10):
+
+| Property | Type | Description |
+|---|---|---|
+| `ModeNew{N}` | `integer` (0–2) | Switch mode: `0`=Toggle (stomp), `1`=Hold, `2`=Scene |
+| `Module{N}` | `string` | Block name this switch controls (e.g. `"SuperClone"`, `"Unassigned"`) |
+| `Operation{N}` | `string` | What the switch does: `"On"` (toggle block), `"Tap"` (tap tempo) |
+| `FootSwitchText{N}` | `string` | Display label on the footswitch |
+| `FootSwitchColour{N}` | `integer` (-1–13) | LED color index |
+| `FootSwitchOn{N}` | `boolean` | Current on/off state |
+| `FootSwitchTextEditable{N}` | `boolean` | Whether the label can be edited |
+| `ModeSkipHold{N}` | `boolean` | Skip the hold action for this switch |
+| `ModuleList{N}` | `string[]` (read-only) | Available blocks for assignment |
+
+**Scene properties** (up to 10 scenes, 14 slots each):
+
+| Property | Type | Description |
+|---|---|---|
+| `Scene{S}_{slot}_Effect` | `string` | Block name occupying that slot in scene S |
+| `Scene{S}_{slot}_Mode` | `integer` | Target state for that block when scene S activates: `0`=not controlled by this scene, `1`=turn ON, `2`=turn OFF |
+| `Scene{S}Slot{slot}Preset` | `string` | Block preset for that slot (`"No Preset"` or preset name) |
+| `SceneActive{S}` | `boolean` | Whether scene S is currently active |
+| `SceneState{S}` | `integer` | Current state index within scene S |
+| `SceneNumberOfStates{S}` | `integer` | Number of states this scene cycles through |
+| `SceneDoubleSwitch{S}` | `integer` | A/B chain state when scene S is active |
+| `SceneExtAmp{S}` | `integer` | External amp state when scene S is active |
+| `ScenePathSwitch{S}` | `integer` | Path switch state when scene S is active |
+| `LastScene` | `integer` | Index of the last active scene (-1 = none) |
+| `LastSceneState` | `integer` | State of the last active scene |
+| `AnySwitchDoubling` | `boolean` | Whether any switch uses A/B doubling |
+
+**Read from:** `GET /api/v1/subtree/Evil/Engine/FootSwitch`
+
+**Write via:** `PUT /api/v1/object-properties/Evil/Engine/FootSwitch` with `{ propertyName: value }`
+
+---
+
+### `/Evil/Engine/Patch/Input`
+
+Per-rig guitar input settings. Rig-scoped — must be included in `RigDefinition`.
+
+| Property | Type | Description |
+|---|---|---|
+| `InputGain` | `number` (0–1) | Input gain level |
+| `GateThresh` | `number` (0–1) | Built-in noise gate threshold |
+| `GateRelease` | `number` (0–1) | Noise gate release time |
+| `FilterThreshold` | `number` (0–1) | Noise filter threshold |
+| `RigInput` | `boolean` | Input source: `false`=Guitar (instrument in), `true`=FX Ret L (FX loop return) |
+| `PPTInGain` | `number` (0–1) | Poly pitch tracking input gain |
+| `PPTMono` | `boolean` | Pitch tracking mode: `false`=Poly, `true`=Mono |
+| `PPTRange` | `integer` (0–2) | Tracking range: `0`=Low/Slow, `1`=Normal, `2`=High/Fast |
+| `PPTTrigThresh` | `number` (0–1) | Pitch tracking trigger threshold |
+| `PPTEndThresh` | `number` (0–1) | Pitch tracking end threshold |
+| `PPTRetrigger` | `boolean` | Pitch tracking retrigger |
+| `PresetName` | `string` | Input preset name |
+
+---
+
+### `/Evil/Engine/Patch/Input_Vocal`
+
+Per-rig vocal input settings. Rig-scoped.
+
+| Property | Type | Description |
+|---|---|---|
+| `GateThresh` | `number` (0–1) | Noise gate threshold |
+| `GateRelease` | `number` (0–1) | Noise gate release time |
+| `FilterThreshold` | `number` (0–1) | Noise filter threshold |
+| `EQHigh` / `EQHighF` | `number` (0–1) | High shelf gain / frequency |
+| `EQMid` / `EQMidF` | `number` (0–1) | Mid gain / frequency |
+| `EQLow` / `EQLowF` | `number` (0–1) | Low shelf gain / frequency |
+| `HP` | `number` (0–1) | High-pass filter cutoff |
+
+---
+
+### `/Evil/Engine/Patch/Output`
+
+Per-rig guitar output settings. Rig-scoped.
+
+| Property | Type | Description |
+|---|---|---|
+| `RigVolume` | `number` (0–1) | Overall rig output volume |
+| `RigWidth` | `number` (0–1) | Stereo width |
+| `ToAmpGain` | `number` (0–1) | Alt Out gain — secondary output (1/4" amp out vs XLR main) |
+
+---
+
+### `/Evil/Engine/Patch/Output_Vocal`
+
+Per-rig vocal output settings. Rig-scoped.
+
+| Property | Type | Description |
+|---|---|---|
+| `RigVolume` | `number` (0–1) | Vocal chain output volume |
+| `RigWidth` | `number` (0–1) | Vocal chain stereo width |
+
+---
+
+### `/Evil/Engine/Patch/Mix`
+
+Parallel path mix settings. Only meaningful for parallel routing modes (SPS-*, Dual, etc.) but still rig-scoped.
+
+| Property | Type | Description |
+|---|---|---|
+| `Para1Level` | `number` (0–1) | Path A level |
+| `Para2Level` | `number` (0–1) | Path B level |
+| `Para1Pan` | `number` (0–1) | Path A pan |
+| `Para2Pan` | `number` (0–1) | Path B pan |
+| `ParaDelay` | `number` (0–1) | Delay between parallel paths |
+| `ParaXFade` | `number` (0–1) | Crossfade between paths |
+
+---
+
+### `/Evil/Engine/Tempo`
+
+Master clock. Device-global, not per-rig. Rigs with `TempoFromMaster=true` sync to this.
+
+| Property | Type | Description |
+|---|---|---|
+| `Tempo` | `number` (0–1) | Master tempo, normalized. Convert: `BPM = Tempo × 210 + 30` (range 30–240 BPM) |
+| `TempoMaj` | `number` (0–1) | Major subdivision tempo |
+| `TempoSub` | `number` (0–1) | Sub-division tempo |
+
+**RiffRaft integration:** `rr play <song>` should set `Tempo` here to the song's BPM so the device
+syncs automatically. Conversion: `normalizedTempo = (BPM - 30) / 210`.
+
+Write via: `PUT /api/v1/object-properties/Evil/Engine/Tempo` with `{"Tempo": <normalized>}`
 
 ---
 
