@@ -92,13 +92,19 @@ POST /api/v1/object-method/Evil/API/Rigs/loadRig
 
 ---
 
-### `PATCH /api/v1/object-properties/{objectPath}`
+### `PUT /api/v1/object-properties/{objectPath}`
 
 Sets one or more properties on an object. Requires an active WebSocket session.
 
-**Request body:** plain object of `{ propertyName: value }` pairs.
+**Request body:** plain object of `{ propertyName: value }` pairs. Single property per call is the observed pattern, but multiple may work.
 
-> **Note:** Confirmed from bundle analysis. Not directly tested — validate before relying on it.
+**Object path:** block names use underscores for spaces in the URL (e.g., `AIR_Reverb`, `Para_EQ`).
+
+**Confirmed example:**
+```
+PUT /api/v1/object-properties/Evil/Engine/Patch/AIR_Reverb
+{ "Time": 0.31 }
+```
 
 ---
 
@@ -355,8 +361,8 @@ The correct approach for programmatic rig construction (e.g., from `rr rig gener
 
 1. `POST /object-method/Evil/API/Rigs/makeNewRig` `{"arguments": [-1]}` — create a new blank rig
 2. For each block slot: `POST /object-method/Evil/Engine/Patch/Chain/setModuleTypeInternal` `{"arguments": [slotNumber, moduleTypeId]}`
-3. For each block's parameters: `PATCH /object-properties/Evil/Engine/Patch/{BlockObjectName}` with the parameter values
-4. Set rig-level properties (name, tempo, routing): `PATCH /object-properties/Evil/Engine/Patch/Rig`
+3. For each block's parameters: `PUT /object-properties/Evil/Engine/Patch/{BlockObjectName}` with the parameter values
+4. Set rig-level properties (name, tempo, routing): `PUT /object-properties/Evil/Engine/Patch/Rig`
 5. `POST /object-method/Evil/API/Rigs/saveRigAs` `{"arguments": ["Rig Name", -1]}`
 
 Block object names use underscores for spaces (e.g., "Para EQ" → `Para_EQ`). The block name in
@@ -387,6 +393,7 @@ USB storage is mounted at `/media/FILES`. Example file tree:
 
 **File path formats confirmed:**
 - USB SuperClone: `/media/FILES/Tone Junkie/JA100 1 SuperClone.sc` — absolute path, `.sc` extension
+- USB Amp Clone: `/media/FILES/Tone Junkie/67 DLX DRV CH1 CLN.ac` — absolute path, `.ac` extension
 - Built-in IR: `Impulse Responses/HeadRush/Tangerine412/Tangerine412_141_Balanced.wav` — relative path (no leading `/`), internal device storage
 - USB IR: expected `/media/FILES/IR/...path.../filename.wav` (absolute, not yet confirmed)
 - Amp/Cab/ReValver presets: just the display name string (e.g. `"+1x15 Open Back"`) set via `PresetName`
@@ -396,7 +403,7 @@ USB storage is mounted at `/media/FILES`. Example file tree:
 They must be set as a separate step via `PATCH object-properties` after placing the block.
 
 **`type: 8`** — file path / device display string. Cannot be set via `deserializeBlock`.
-Use `PATCH /api/v1/object-properties/Evil/Engine/Patch/{BlockObjectName}` with
+Use `PUT /api/v1/object-properties/Evil/Engine/Patch/{BlockObjectName}` with
 `{"LoadedClone": "/media/FILES/..."}` or `{"IR": "Impulse Responses/..."}`.
 
 Complete rig examples with file references:
@@ -405,11 +412,7 @@ Complete rig examples with file references:
 
 ## Open Questions
 
-1. **`PATCH object-properties` body shape** — Confirmed from bundle analysis
-   (`e.setObjectProperties("/Evil/Engine/MIDIOutCtrl", {ShowAlt: false})`). Exact HTTP body
-   format not tested. Likely `{ propertyName: value, ... }` but verify before relying on it.
-
-2. **Routing type slot layouts** — Only `Vocal` (routing=5) and `SPS-1` (routing=1) have been
+1. **Routing type slot layouts** — Only `Vocal` (routing=5) and `SPS-1` (routing=1) have been
    captured as examples. The remaining routing types need live rig captures to document which
    slots belong to which signal path branch:
 
@@ -430,6 +433,6 @@ Complete rig examples with file references:
    `GET /api/v1/subtree/Evil/Engine/Patch/Chain` and record which `ModuleType{N}` slots are
    occupied and what their `EffectType{N}` values are. Add a rig example JSON to `docs/`.
 
-3. **Amp Clone file extension** — SuperClone uses `.sc`. Amp Clone and Pedal Clone file
-   extensions not yet confirmed. Load a rig with an Amp Clone from USB to capture the
+2. **Pedal Clone file extension** — SuperClone uses `.sc`, Amp Clone uses `.ac`. Pedal Clone
+   extension not yet confirmed. Load a rig with a Pedal Clone from USB to capture the
    `LoadedClone` path format.
