@@ -96,7 +96,7 @@ We captured `labels` (footswitch label strings) and `RigCurPedalAB` on `/Evil/En
 
 ## Future COs (discovered during API exploration)
 
-- **`feat_headrush_setlists`** — `/Evil/API/Setlists` is fully featured: `loadSetlist`, `saveSetlist`, `getSetlist`, `deleteSetlist`, `renameSetlist`, `deleteSetlistRig`. Device already has 9 setlists organized by instrument type (01 GUITAR, 02 GUITAR & VOX, 03 VOX, 04 BASS, 05 SYNTH, etc.). Natural CLI: `rr setlist list`, `rr setlist load <name>`, `rr setlist add <rig>`.
+- **`feat_headrush_setlists`** — CO drafted at `feat_headrush_setlists.md`. Blocked on: **confirm whether an "add rig to setlist" API method exists**. Known methods do not include one explicitly. Probe: use the web UI to add a rig to a setlist while watching DevTools Network tab, copy as cURL.
 - **`feat_headrush_tempo_sync`** — `PUT /Evil/Engine/Tempo` with `{"Tempo": (BPM-30)/210}`. `rr play <song>` sets device tempo from song BPM in vault; also `rr tempo <bpm>` as a standalone primitive.
 - **`feat_headrush_daw_integration`** — USB audio routing, output level control from CLI. Depends on confirming whether Core supports USB audio at driver level. Output routing (`ToAmpGain`, `RigInput`, `RigWidth`) is API-accessible.
 - **`feat_headrush_looper`** — Hardware looper has no API; cannot be controlled via CLI. Closed — not feasible.
@@ -106,12 +106,62 @@ We captured `labels` (footswitch label strings) and `RigCurPedalAB` on `/Evil/En
 
 ## Block Schema File Organization
 
-`headrush-block-schemas.json` is a single 420KB file with all 136 primary block schemas. Should be split for usability.
+**Status: 85/136 files created**, organized into `docs/block-schemas/{Category}/` with 13 categories. No index yet. Agent was cut off due to usage limits.
 
-- [ ] **Split into per-block files** — one file per block type, e.g. `block-schemas/AIR_Reverb.json`, `block-schemas/Para_EQ.json`, etc. Filename matches the URL-encoded block name (underscores for spaces).
-- [ ] **Create an index file** — `block-schemas/index.json` (or `.md`) summarizing each block: name, category, brief description of what it does, and a list of its parameter names. This lets the agent (and humans) find the right block without opening every schema file.
-- [ ] **Organize by category** — the API exposes `BlockSelectorCategories` / `BlockSelectorCategoriesForDisplay`. Consider subdirectories per category (e.g. `block-schemas/Amp/`, `block-schemas/Reverb/`, `block-schemas/Drive/`) with the index at the top level.
-- [ ] **Update CO and API docs** — `feat_headrush_rig_client.md` and `headrush-api.md` reference `headrush-block-schemas.json` directly; update those references once the split is done.
+Category file counts (as of last run): Drive: 22, Modulation: 16, Delay: 9, Filter: 7, Pitch: 6, EQ: 5, Dynamics: 5, Reverb: 4, Amp: 4, Utility: 3, Cab: 2, Vocal: 1, Clone: 1.
+
+- [ ] **Complete missing files** — read `docs/headrush-block-schemas.json`, find blocks without a corresponding `docs/block-schemas/{Category}/{Block_Name}.json`, create them. Do not overwrite existing files. Category assignments:
+  - `Amp` — Amp, ReValver Amp; `Cab` — Cab, ReValver Cab, IR, IR (1024); `Clone` — Amp Clone, Pedal Clone, SuperClone
+  - `Drive` — OD/dist/fuzz; `Dynamics` — comp/gate/noise; `EQ` — all EQ types; `Filter` — wah/filter
+  - `Modulation` — chorus/flanger/phaser/trem/vibe/rotary; `Delay` — all delays; `Reverb` — all reverbs
+  - `Pitch` — harmony/wham/octave/detune/drop/12-string; `Vocal` — Vocal Harmony, Auto-Tune, Vocal Doubler, Vocal Stutter, Vocal Distortion, Vocoder, De-Esser
+  - `Utility` — Volume, FX-Loop, Kill Seq, Hold, Splicer, Panner, Auto Swell, Sustain, Feedback, DB-33, Electric, Hybrid, Ring Mod, Acoust Sim, Acoustic Pre, Treble Booster
+- [ ] **Create index** — `docs/block-schemas/index.md` with a table per category: block name, file link, one-line description, 2–4 key parameters. Section order: Amp, Cab, Clone, Drive, Dynamics, EQ, Filter, Modulation, Delay, Reverb, Pitch, Vocal, Utility.
+- [ ] **Update references** — once complete, update `headrush-api.md` and `feat_headrush_rig_client.md` to point to `block-schemas/` instead of `headrush-block-schemas.json`.
+
+---
+
+## Per-Type Parameter Mapping
+
+The block schemas in `docs/headrush-block-schemas.json` (and `docs/block-schemas/`) represent the **union** of all parameters across all model types within a block. The `Type` field on multi-model blocks (Amp, Cab, Drive, etc.) selects the model, and the device UI shows/hides parameters accordingly — but the schema doesn't capture which parameters belong to which type.
+
+This matters for `rr_rig_generate`: to set musically correct parameter values, the skill needs to know which params are actually active for the selected amp/cab/drive type.
+
+### Probe approach
+
+**Prerequisites:** A rig with the target block type (e.g., Amp) already in its chain, loaded on the device. WebSocket open (required for writes).
+
+**For each block with a `Type` enum (at minimum: Amp, Cab, Drive — likely others):**
+
+1. Loop through each `Type` value (e.g., Amp has 53 types, 0–52)
+2. `PUT /api/v1/object-properties/Evil/Engine/Patch/{BlockName}` with `{"Type": N}`
+3. Immediately `GET /api/v1/subtree/Evil/Engine/Patch/{BlockName}`
+4. Record the full property snapshot for that type
+5. After all types captured, discard changes (do not save the rig)
+
+**Output:** `docs/block-schemas/{Category}/{Block_Name}-type-params.json` — a map of type name → parameter snapshot:
+```json
+{
+  "59 Tweed Deluxe": { "GainA": 0.5, "Bass": 0.5, "Treble": 0.5, ... },
+  "89 SL-100 Drive": { "GainA": 0.5, "GainB": 0.5, "Bass": 0.5, ... },
+  ...
+}
+```
+
+Diff snapshots offline to determine which params are type-specific vs shared across all types.
+
+**Blocks to probe (priority order):**
+- [ ] **Amp** — 53 types (0–52), most important for rig generate
+- [ ] **Cab** — check if Cab has per-type param variation
+- [ ] **Drive** — likely has per-type variation (different pedal circuits)
+- [ ] Other blocks with `Type` enums — check each schema file for a `Type` field
+
+**Notes:**
+- This requires the write API (WebSocket + PUT), not read-only
+- Run with `--yes`-style automation; no user interaction needed mid-loop
+- Discard rig edits at end of session (do not save) so device state is preserved
+- A script is more reliable than an agent for a tight loop like this — consider `src/scripts/probe-type-params.ts` as a one-off dev tool
+- **Pre-check:** Once `rr rig backup` is working, export several real rigs from the device and compare serialized Amp blocks across different Type values. If irrelevant params are omitted from the serialized JSON (rather than zeroed), that gives us the mapping for free from real rigs without needing the write loop. The three existing examples don't help — they use ReValver Amp (opaque blob format) or no amp at all.
 
 ---
 

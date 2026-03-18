@@ -1,0 +1,26 @@
+{
+  "Vocoder": {
+    "Bands": {"type": "integer", "min": 0.0, "max": 5.0, "options": ["8", "12", "16", "24", "32", "64"]},
+    "Bright": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
+    "Carrier": {"type": "integer", "min": 0.0, "max": 4.0, "options": ["Noise", "Saw", "Square", "Sine", "Ext"]},
+    "In-Bus": {"type": "integer", "min": 0.0, "max": 2.0, "options": ["Both", "Main", "Alt"]},
+    "Mix": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
+    "Noise": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
+    "Octave": {"type": "integer", "min": 0.0, "max": 4.0, "options": ["-2", "-1", "0", "+1", "+2"]},
+    "On": {"type": "boolean", "default": true},
+    "Out-Bus": {"type": "integer", "min": 0.0, "max": 1.0, "options": ["Main", "Alt"]},
+    "PostGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
+    "PreGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
+    "Setup": {"type": "integer", "min": 0.0, "max": 8.0, "options": ["Type 1", "Type 2", "Type 3", "Type 4", "Type 5", "Type 6", "Type 7", "Type 8", "Type 9"]},
+    "Shape": {"type": "integer", "min": 0.0, "max": 5.0, "options": ["Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Random"]},
+    "SltEQF": {"type": "number", "min": 20.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 0.5},
+    "SltEQG": {"type": "number", "min": -18.0, "max": 18.0, "display_format": "%.1f dB", "default": 0.5},
+    "SltEQHP": {"type": "number", "min": 25.0, "max": 1000.0, "display_format": "%.0f Hz", "default": 0.0},
+    "SltEQLP": {"type": "number", "min": 1000.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 1.0},
+    "SltEQOn": {"type": "boolean", "default": false},
+    "SltEQQ": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.0},
+    "SltMix": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
+    "Smooth": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
+    "Stereo": {"type": "boolean", "default": false}
+  }
+}
