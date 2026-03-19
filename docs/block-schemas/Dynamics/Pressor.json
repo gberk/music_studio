@@ -1,0 +1,17 @@
+{
+  "Pressor": {
+    "Gain": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
+    "In-Bus": {"type": "integer", "min": 0.0, "max": 2.0, "options": ["Both", "Main", "Alt"]},
+    "On": {"type": "boolean", "default": true},
+    "PostGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
+    "PreGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
+    "Sensitivity": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
+    "SltEQF": {"type": "number", "min": 20.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 0.5},
+    "SltEQG": {"type": "number", "min": -18.0, "max": 18.0, "display_format": "%.1f dB", "default": 0.5},
+    "SltEQHP": {"type": "number", "min": 25.0, "max": 1000.0, "display_format": "%.0f Hz", "default": 0.0},
+    "SltEQLP": {"type": "number", "min": 1000.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 1.0},
+    "SltEQOn": {"type": "boolean", "default": false},
+    "SltEQQ": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.0},
+    "SltMix": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0}
+  }
+}
