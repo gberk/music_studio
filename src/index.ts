@@ -26,7 +26,7 @@ import {
   cmdRigPush,
   cmdRigDelete,
   cmdRigRename,
-} from './lib/guitar.js';
+} from './lib/rig.js';
 
 const program = new Command();
 
