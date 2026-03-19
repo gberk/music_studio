@@ -8,7 +8,7 @@ The vault is an Obsidian-compatible directory tree of Markdown files. All struct
 {vault}/
   Songs/          Song notes (one per song)
   Sessions/       Practice session notes (one per day)
-  Rigs/           Guitar rig presets (reserved)
+  Rigs/           Guitar rig presets (Headrush Core backups)
   Assets/Audio/   Audio files organized by song name
   Inbox/          Legacy drop zone (no longer created by new commands)
   Notes/          Freeform notes
@@ -95,7 +95,24 @@ active_rig: string      # active rig name; empty string if not set
 
 File path: `Rigs/{Name}.md`
 
-Rig notes are reserved for the `feat_guitar_tech` feature (see `.baton/changes/`). No schema is defined yet. The `preferred_rig` field in song notes and the `active_rig` field in session notes reference rig names by the base filename (without `.md`).
+Rig notes are created and updated by `rr rig backup` and `rr rig push`. The `preferred_rig` field in song notes and the `active_rig` field in session notes reference rig names by the base filename (without `.md`).
+
+```yaml
+---
+type: rig
+name: string          # rig name as it appears on the device
+device: "Headrush Core"
+routing: string       # routing mode name (e.g. "S", "SPS-1", "Vocal")
+backed_up: string     # YYYY-MM-DD date of last backup
+data: string          # vault-relative path to the RigDefinition JSON file
+---
+```
+
+The body is left empty for the user to annotate.
+
+A companion JSON file is saved alongside each rig note at `Rigs/{Name}.json`. It contains the full `RigDefinition` for the rig (see [guitar.md](guitar.md)).
+
+If a rig note already exists when a backup or push runs, the frontmatter fields (`name`, `routing`, `backed_up`, `data`) are updated and the JSON overwritten. The note body is preserved.
 
 ## Audio Assets
 
