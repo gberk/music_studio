@@ -87,7 +87,7 @@ jobs:
               --head "co/${{ env.stem }}/base" \
               --repo "${{ github.repository }}"
           else
-            git push origin "origin/co/${{ env.stem }}:refs/heads/co/${{ env.stem }}/$NEXT"
+            git push origin "refs/remotes/origin/co/${{ env.stem }}/base:refs/heads/co/${{ env.stem }}/$NEXT"
             gh workflow run baton.yml \
               --ref main \
               -f stem="${{ env.stem }}" \
