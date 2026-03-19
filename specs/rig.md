@@ -1,4 +1,4 @@
-# Guitar
+# Rig Management
 
 ```
 rr rig list

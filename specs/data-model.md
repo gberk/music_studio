@@ -110,7 +110,7 @@ data: string          # vault-relative path to the RigDefinition JSON file
 
 The body is left empty for the user to annotate.
 
-A companion JSON file is saved alongside each rig note at `Rigs/{Name}.json`. It contains the full `RigDefinition` for the rig (see [guitar.md](guitar.md)).
+A companion JSON file is saved alongside each rig note at `Rigs/{Name}.json`. It contains the full `RigDefinition` for the rig (see [rig.md](rig.md)).
 
 If a rig note already exists when a backup or push runs, the frontmatter fields (`name`, `routing`, `backed_up`, `data`) are updated and the JSON overwritten. The note body is preserved.
 
