@@ -72,8 +72,8 @@ jobs:
         working-directory: ${{ vars.BATON_REPO_PATH }}
         run: |
           git fetch origin
-          git tag "co/${{ env.stem }}/${{ env.phase }}" "${{ github.event.pull_request.merge_commit_sha }}"
-          git push origin "refs/tags/co/${{ env.stem }}/${{ env.phase }}"
+          git tag -f "co/${{ env.stem }}/${{ env.phase }}" "${{ github.event.pull_request.merge_commit_sha }}"
+          git push origin -f "refs/tags/co/${{ env.stem }}/${{ env.phase }}"
 
       - name: Advance to next phase or finalize
         working-directory: ${{ vars.BATON_REPO_PATH }}
