@@ -19,6 +19,14 @@ import {
   cmdStop,
   cmdStatus,
 } from './lib/playback.js';
+import {
+  cmdRigList,
+  cmdRigLoad,
+  cmdRigBackup,
+  cmdRigPush,
+  cmdRigDelete,
+  cmdRigRename,
+} from './lib/rig.js';
 
 const program = new Command();
 
@@ -427,12 +435,69 @@ playback
     });
   });
 
-// Guitar Tech Group
-program
-  .command('guitar')
-  .description('Guitar Tech (Headrush Core API integration)')
-  .action(() => {
-    process.stderr.write('Guitar tech not yet implemented\n');
+// Rig Group (Headrush Core)
+const rig = program.command('rig').description('Rig Manager (Headrush Core — list, load, backup, push, delete, rename)');
+
+rig
+  .command('list')
+  .description('List all rigs stored on the device')
+  .action(async () => {
+    await cmdRigList().catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+rig
+  .command('load <name|index>')
+  .description('Switch the active rig on the device (by name or 1-based index)')
+  .action(async (nameOrIndex: string) => {
+    await cmdRigLoad(nameOrIndex).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+rig
+  .command('backup [name]')
+  .description('Export rigs to the vault (Rigs/<name>.md + Rigs/<name>.json). Without [name], backs up all rigs.')
+  .action(async (name?: string) => {
+    await cmdRigBackup(name).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+rig
+  .command('push <file>')
+  .description('Validate and push a RigDefinition JSON file to the device, then save to vault')
+  .action(async (file: string) => {
+    await cmdRigPush(file).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+rig
+  .command('delete <name|index>')
+  .description('Delete a rig from the device (does not remove vault backup)')
+  .option('--yes', 'Skip confirmation prompt')
+  .action(async (nameOrIndex: string, options: { yes?: boolean }) => {
+    await cmdRigDelete(nameOrIndex, options.yes ?? false).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+rig
+  .command('rename <name> <new-name>')
+  .description('Rename a rig on the device and update vault backup files if they exist')
+  .option('--yes', 'Skip confirmation prompt')
+  .action(async (name: string, newName: string, options: { yes?: boolean }) => {
+    await cmdRigRename(name, newName, options.yes ?? false).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
   });
 
 // Music Teacher Group
