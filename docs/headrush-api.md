@@ -581,6 +581,156 @@ Complete rig examples with file references:
 - `docs/headrush-rig-example.json` — vocal/ambient rig ("40-VOX-Ambient"), Vocal routing
 - `docs/headrush-rig-example-2.json` — guitar rig ("Wd4"), SPS-1 routing, SuperClone + IR
 
+---
+
+## Native `.rig` File Format
+
+The Headrush Core can export and import rigs directly via USB storage as `.rig` files. These are
+JSON files with a specific envelope and internal structure. This provides an alternative to the
+HTTP write API for rig deployment: generate a `.rig` file, copy to USB, load from the device.
+
+Confirmed by comparing `docs/Wd4.rig` (device USB export) against `docs/headrush-rig-example-2.json`
+(API-captured version of the same rig).
+
+### Outer envelope
+
+```json
+{
+  "id":       "6f020675-ef93-4f0b-b0c9-e461b4dc6087",
+  "author":   "",
+  "color":    9,
+  "order":    98,
+  "prog_num": -1,
+  "readonly": false,
+  "content":  "<JSON string — see below>"
+}
+```
+
+- `id` — UUID, unique per rig. Generate a new UUID when creating a rig programmatically.
+- `color` — integer 0–15, maps to the color dot shown in the rig list UI.
+- `order` — integer position in the rig list. Set to a high number (e.g., 9999) to append.
+- `prog_num` — MIDI program number, -1 for none.
+- `content` — the full rig state, JSON-encoded as a **string** (not an inline object).
+
+### Content structure
+
+`content` (parsed) contains:
+
+```
+{
+  FootSwitch: { data: { FootSwitch: { childorder, children } }, info }
+  Pedal1:     { data: { Pedal1: { childorder, children } }, info }
+  Pedal2:     { data: { Pedal2: { childorder, children } }, info }
+  data: {
+    Patch: {
+      childorder: [...],
+      children: {
+        Chain, Rig, Input, "Input Vocal", Output, "Output Vocal", Mix,
+        "<BlockName>", ...   ← one entry per occupied slot
+      }
+    }
+  }
+  info: { version: "1.0.9" }
+}
+```
+
+### Node format
+
+Every property in `children` is a typed value node:
+
+| `type` | Shape | Meaning |
+|--------|-------|---------|
+| `0` | `{ type: 0, value: number }` | Numeric — display-unit values (Hz, dB, %, ms), not normalized |
+| `1` | `{ type: 1, state: boolean }` | Boolean |
+| `4` | `{ type: 4, string: string }` | Enum — must match a documented `options` value |
+| `8` | `{ type: 8, string: string }` | File path / display name — set to `""` for file-ref blocks (LoadedClone, IR); these must be set separately via `PUT object-properties` after loading |
+
+Each object node also has a `childorder` array listing its children in display order, and a `type`
+field indicating the node kind (typically `"object"` at the block level).
+
+### Chain children
+
+`Patch.children.Chain.children` describes the full 14-slot chain:
+
+```
+ModuleType{1..14}: { type: 4, string: "Block Name" | "Empty Slot" }
+Routing:           { type: 4, string: "S" | "SPS-1" | "Vocal" | ... }
+Tails:             { type: 1, state: boolean }
+DoubleSwitch:      { type: 1, state: boolean }
+Para1Level:        { type: 0, value: dB }
+Para1Pan:          { type: 0, value: 1..5 }
+Para2Level:        { type: 0, value: dB }
+Para2Pan:          { type: 0, value: 1..5 }
+ParaDelay:         { type: 0, value: ms }
+ParaXFade:         { type: 0, value: 0..100 }
+```
+
+Note: routing is a **string name** here (`"SPS-1"`), not the integer used by the API (`1`). See the
+routing name map in the Object Model section.
+
+### Rig metadata (`Patch.children.Rig.children`)
+
+```
+PresetName:      { type: 8, string: "Rig Name" }
+Tempo:           { type: 0, value: BPM }          ← direct BPM, not normalized
+TempoFromMaster: { type: 1, state: boolean }
+MIDIOut:         { type: 8, string: "" }
+ExtAmp:          { type: 4, string: "None" }
+RigCurPedalAB:   { type: 1, state: false }
+```
+
+Tempo is in **BPM** directly (e.g., `119.9`). The API uses a normalized 0–1 value; convert with
+`BPM = normalizedTempo × 210 + 30`.
+
+### Block nodes
+
+Each occupied slot has a block node at `Patch.children["Block Name"]`:
+
+```json
+{
+  "childorder": ["Gain", "Tone", "Level", "On", ...],
+  "children": {
+    "Gain":  { "type": 0, "value": 30 },
+    "On":    { "type": 1, "state": true },
+    "Tone":  { "type": 0, "value": 67 }
+  },
+  "type": "object"
+}
+```
+
+Dual-capable blocks (Amp, Cab, SuperClone, IR, ReValver Amp) include full `{Param}2` variants for
+the second channel even when `DoubleMode` is off. This is why `.rig` files are ~60KB while
+API-captured `RigDefinition` JSON is ~9KB.
+
+Additional fields present in `.rig` but absent from API-captured block data:
+- `Colour` — block color dot in the UI (enum string)
+- `PresetName` / `PresetName2` — last-loaded preset name (display only)
+- `On` — block bypass state (boolean); included in `.rig`, must be set separately via API
+
+### FootSwitch
+
+At 460 properties and ~38KB, FootSwitch dominates the file size. It stores:
+- `ModeNew{1..10}` — switch mode per switch (0=Toggle, 1=Hold, 2=Scene)
+- `Module{N}` / `Slot{N}` — block assignment per switch
+- `Label{N}` / `Colour{N}` — display label and color per switch
+- `Scene{N}_Mode{S}` (×10 switches × 10 scenes) — 0=not controlled, 1=turn on, 2=turn off
+- Scene metadata: `SceneActive{N}`, `SceneDoubleSwitch{N}`, `SceneExtAmp{N}`, `ScenePathSwitch{N}`
+- Global: `LastScene`, `LastSceneState`, `MetronomeColour`, `MicOutColour`, various `MacroColour{N}`
+
+### Key differences from `RigDefinition` (API format)
+
+| Aspect | `.rig` file | `RigDefinition` (API) |
+|--------|-------------|----------------------|
+| Routing | String (`"SPS-1"`) | Integer (`1`) |
+| Tempo | BPM (`119.9`) | Normalized 0–1 (`0.428`) |
+| Chain slots | `ModuleType{N}: string` | Array of slot objects with `moduleType: integer` |
+| File refs (LoadedClone, IR) | `""` in block; set via API after load | Documented separately in `fileRefs` |
+| Dual-channel params | Always present (`Param2` variants) | Only active params captured |
+| `On`, `Colour`, `PresetName` | Present in every block | Not in API-captured blocks |
+| Pedal1/Pedal2 | Present | Not captured |
+
+---
+
 ## Open Questions
 
 1. **Routing type slot layouts** — Only `Vocal` (routing=5) and `SPS-1` (routing=1) have been
