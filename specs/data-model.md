@@ -114,6 +114,11 @@ A companion JSON file is saved alongside each rig note at `Rigs/{Name}.json`. It
 
 If a rig note already exists when a backup or push runs, the frontmatter fields (`name`, `routing`, `backed_up`, `data`) are updated and the JSON overwritten. The note body is preserved.
 
+**Note on block parameter values:** The `RigDefinition` JSON stores block parameters in
+device-internal units, not the UI display units shown in the Headrush interface. Values may
+appear to be outside the documented Hz/dB/ms ranges — this is expected and correct. Do not
+modify these values manually unless you know the internal unit representation.
+
 ## Audio Assets
 
 Audio files are stored under `Assets/Audio/{SongName}/` where `{SongName}` is the song title with characters illegal on common filesystems removed (slashes, colons, asterisks, etc.) and whitespace normalized.

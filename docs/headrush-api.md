@@ -31,8 +31,16 @@ real-time push notifications when device state changes.
 
 The initialization sequence the web UI uses:
 1. `GET /api/v1/subtree` — load initial state
-2. Open WebSocket — registers client, emits `init` when ready
+2. Open WebSocket — registers client session
 3. HTTP `POST /api/v1/object-method/...` — now works with registered session
+
+**WebSocket behavior confirmed via live testing (2026-03-20):**
+- No `init` event is emitted. The device immediately begins pushing `propertyValueChanged`
+  notifications (CPU meter, etc.) once the WebSocket upgrades.
+- The device sends periodic PING frames (opcode 9); we do not send PONG and the session stays active.
+- A 200–300ms sleep after WebSocket connect is sufficient before making method calls.
+- The full-tree `GET /api/v1/subtree` before opening the WebSocket appears optional — the
+  WebSocket alone is sufficient to register the session.
 
 ---
 
@@ -85,10 +93,13 @@ Calls a method on an object. Requires an active WebSocket session.
 
 **Example — load a rig:**
 ```
-POST /api/v1/object-method/Evil/API/Rigs/loadRig
-{ "arguments": ["7f678788-4127-4527-a661-66c0ef83bc2a", "40-VOX-Ambient"] }
+POST /api/v1/object-method/Evil/API/Rigs/loadRigConfirm
+{ "arguments": ["7f678788-4127-4527-a661-66c0ef83bc2a", ""] }
 → { "methodReturnValue": true }
 ```
+
+**Note:** The second argument must be an **empty string** `""`, not the rig name. Passing the
+rig name causes a 504 Gateway Timeout from the device.
 
 ---
 
@@ -96,14 +107,19 @@ POST /api/v1/object-method/Evil/API/Rigs/loadRig
 
 Sets one or more properties on an object. Requires an active WebSocket session.
 
-**Request body:** plain object of `{ propertyName: value }` pairs. Single property per call is the observed pattern, but multiple may work.
+**Request body:** plain object of `{ propertyName: value }` pairs. Multiple properties can be
+set in a single PUT, but if **any** property in the body is unknown to the device, the entire
+request returns `404 Not Found`. Only include properties confirmed to exist on the object.
+
+**Response:** `200 OK` with **empty body** on success. Do not attempt to JSON-parse the response.
 
 **Object path:** block names use underscores for spaces in the URL (e.g., `AIR_Reverb`, `Para_EQ`).
 
 **Confirmed example:**
 ```
 PUT /api/v1/object-properties/Evil/Engine/Patch/AIR_Reverb
-{ "Time": 0.31 }
+{ "Time": 0.31, "On": true }
+→ 200 OK  (empty body)
 ```
 
 ---
@@ -160,8 +176,8 @@ Rig list management and the currently loaded rig.
 
 | Method | Arguments | Returns | Notes |
 |---|---|---|---|
-| `loadRig` | `id: string, name: string` | `boolean` | Switch active rig |
-| `loadRigConfirm` | `id: string, name: string` | `boolean` | Load with dirty-check confirm |
+| `loadRig` | _(unknown)_ | _(unknown)_ | **Not the rig-switching method.** In the web UI, `loadRig` calls `downloadRig` — a cloud download operation. Always 504s when called directly. |
+| `loadRigConfirm` | `id: string, ""` | `boolean` | **Correct method to switch active rig.** Second argument must be empty string. If current rig is dirty, triggers `RigSaveDialog` (see below). |
 | `makeNewRig` | _(none — pass `-1`)_ | `boolean` | Create blank rig |
 | `makeNewRigConfirm` | _(none — pass `-1`)_ | `boolean` | Create with dirty-check confirm |
 | `saveRig` | _(none)_ | `boolean` | Save changes to current rig |
@@ -173,6 +189,32 @@ Rig list management and the currently loaded rig.
 | `setNameFilter` | `filter: string` | `boolean` | Filter the `RigNames`/`RigIds` view |
 | `sortName` | `ascending: boolean` | `boolean` | Sort by name |
 | `sortDate` | `ascending: boolean` | `boolean` | Sort by date |
+
+---
+
+### `/Evil/API/RigSaveDialog`
+
+Dirty-rig confirmation dialog. When `loadRigConfirm` (or `makeNewRigConfirm`) is called while the
+current rig has unsaved changes, the device sets `displayDialog: true` and waits for resolution.
+A client that does not handle this will leave the device stuck on the confirmation screen.
+
+**Properties:**
+
+| Property | Type | Description |
+|---|---|---|
+| `displayDialog` | `boolean` | `true` when the dialog is open and waiting |
+
+**Methods:**
+
+| Method | Arguments | Notes |
+|---|---|---|
+| `save` | _(none)_ | Save the current rig, then proceed with the pending load |
+| `saveRigAs` | `name: string` | Save as a new name, then proceed |
+| `discard` | _(none)_ | Discard unsaved changes and proceed with the load |
+| `cancel` | _(none)_ | Cancel the pending load, keep editing the current rig |
+
+**Programmatic usage:** Before calling `loadRigConfirm`, read `dirty` from `/Evil/API/Rigs`.
+If `true`, call `discard()` first. Then call `loadRigConfirm`.
 
 ---
 
@@ -217,8 +259,11 @@ The signal chain. 14 slots, numbered 1–14.
 |---|---|---|
 | `ModuleType{N}` | `integer` (0–271) | Block type ID; 0 = empty slot. See Module Type Index below. |
 | `EffectType{N}` | `integer` (0–5) | Slot function: `0`=Normal, `1`=Pedal, `2`=Amp, `3`=Cab, `4`=External, `5`=Looper |
-| `On{N}` | `boolean` | Whether the block in slot N is enabled |
 | `CanDouble{N}` | `boolean` (read-only) | Whether this slot supports A/B doubling |
+
+**Important:** There is **no `On{N}` property on the Chain object.** Block on/off state is a
+property of the block object itself — set `On` via `PUT /object-properties/Evil/Engine/Patch/{BlockName}`.
+Attempting to PUT `On{N}` to the Chain will cause a `404` for the entire request.
 
 **Chain-level properties:**
 
@@ -235,7 +280,7 @@ The signal chain. 14 slots, numbered 1–14.
 
 | Method | Arguments | Notes |
 |---|---|---|
-| `setModuleTypeInternal` | `slot: integer, moduleType: integer` | Set which block type occupies a slot |
+| `setModuleTypeInternal` | `slot: integer, moduleType: integer` | Set which block type occupies a slot. **Slot argument is 0-indexed** (0–13), even though chain properties (`ModuleType{N}`) use 1-indexed names. To place a block in chain slot N, pass `N-1`. |
 
 ---
 
@@ -265,12 +310,23 @@ Footswitch assignments, modes, and scene snapshots. This is rig-specific state t
 included in `RigDefinition` and captured during `exportRig()`.
 
 **Device note:** The Headrush Core has 5 physical footswitches; the Prime has 10. The API exposes
-10 switch slots in both cases — on the Core, switches 6–10 are the "B bank" accessed by holding
-a switch (unconfirmed, needs live test).
+10 switch slots in both cases.
+
+**Physical bank layout (Headrush Core, confirmed via live testing 2026-03-20):**
+
+| API slot | Bank | Physical position |
+|----------|------|-------------------|
+| SW1–SW5  | B bank | B1=SW1, B2=SW2, B3=SW3, B4=SW4, B5=SW5 |
+| SW6–SW10 | A bank (default) | Active on power-on; A1=SW6, A2=SW7, A3=SW8, A4=SW9, A5=SW10 |
+
+A bank is active by default. This is the inverse of the API numbering — SW1 is not the first
+switch the user sees. When interpreting natural-language footswitch references (e.g. "put X on
+switch 2"), clarify A or B bank, then convert: A{N} = SW(N+5), B{N} = SW(N).
 
 **Scene ↔ switch mapping:** Scene N corresponds directly to Switch N. The scene label is stored
-in `FootSwitchText{N}`. All 10 scene slots are always populated by the device regardless of
-whether the corresponding switch is in Scene mode — inactive switches just have all slot modes at 0.
+in `FootSwitchText{N}` (read-only, device-generated) and `UserFootSwitchText{N}` (user-settable).
+All 10 scene slots are always populated by the device regardless of whether the corresponding
+switch is in Scene mode — inactive switches just have all slot modes at 0.
 
 **Per-switch properties** (replace `N` with switch number 1–10):
 
@@ -279,7 +335,8 @@ whether the corresponding switch is in Scene mode — inactive switches just hav
 | `ModeNew{N}` | `integer` (0–2) | Switch mode: `0`=Toggle (stomp), `1`=Hold, `2`=Scene |
 | `Module{N}` | `string` | Block name this switch controls (e.g. `"SuperClone"`, `"Unassigned"`) |
 | `Operation{N}` | `string` | What the switch does: `"On"` (toggle block), `"Tap"` (tap tempo) |
-| `FootSwitchText{N}` | `string` | Display label on the footswitch |
+| `FootSwitchText{N}` | `string` | Display label — **device-generated**, reflects block name or scene label. Do not set via PUT; use `UserFootSwitchText{N}` instead. |
+| `UserFootSwitchText{N}` | `string` | User-editable label. Set this to override the auto-generated display label. |
 | `FootSwitchColour{N}` | `integer` (-1–13) | LED color index |
 | `FootSwitchOn{N}` | `boolean` | Current on/off state |
 | `FootSwitchTextEditable{N}` | `boolean` | Whether the label can be edited |
@@ -306,6 +363,29 @@ whether the corresponding switch is in Scene mode — inactive switches just hav
 **Read from:** `GET /api/v1/subtree/Evil/Engine/FootSwitch`
 
 **Write via:** `PUT /api/v1/object-properties/Evil/Engine/FootSwitch` with `{ propertyName: value }`
+
+**PUT ordering matters for switch configuration.** When changing a switch mode and label in the
+same operation, the device resets `FootSwitchText{N}` and `FootSwitchColour{N}` after a mode
+change if they are set in the same PUT. Always use three separate PUTs in order:
+
+```
+1. PUT { ModeNew{N}: <mode> }                          — set mode first
+2. PUT { UserFootSwitchText{N}: "...", FootSwitchColour{N}: <int> }  — then label/colour
+3. PUT { Scene{N}_{slot}_Mode: <0|1|2>, ... }          — then scene slot modes
+```
+
+After all PUTs, call `POST /object-method/Evil/API/Rigs/saveRig` (no arguments) to persist
+changes to the currently loaded rig in-place. This is distinct from `saveRigAs` which creates
+a new rig.
+
+**Non-settable properties (must exclude from PUT):** The subtree value includes entries that are
+not valid PUT targets — sending any of them causes a `404` for the entire request:
+
+| Key pattern | Description |
+|---|---|
+| `Scene{N}` | Aggregate node — always an empty string in the API value. Individual per-slot data lives in `Scene{N}_{slot}_Mode`, `Scene{N}_{slot}_Effect`, etc. |
+| `State2Scene{N}` | Same as above for the B-bank scene state. |
+| `ColourBlue`, `ColourGreen`, `ColourPink`, `SystemColour`, `TapTempoColour` | Colour constants present in native `.rig` files but absent from the API property model. Injected if footswitch data is sourced from a `.rig` export. |
 
 ---
 
@@ -414,6 +494,45 @@ Block objects expose their parameters as settable properties. Example for a Ring
 
 > Full parameter schemas are available via `GET /api/v1/subtree/Evil/Engine/Patch/{BlockName}`.
 > There are 272 possible block types; query the device at runtime for specific parameter schemas.
+
+**Block param value format (confirmed via live testing 2026-03-20):**
+
+Values returned by `GET subtree/Evil/Engine/Patch/{BlockName}` are in **device-internal units**,
+which often differ from the UI display units documented in `headrush-block-schemas.json`:
+
+- **Numeric params:** Stored in device-native format. Parameters shown in Hz, ms, or dB in the
+  UI may be stored as normalized 0–1 values or other internal representations. The schema ranges
+  reflect UI display ranges, not the API storage ranges. Round-tripped values should be sent
+  back to the device unchanged — do not clamp to schema ranges.
+
+- **`SltEQ*` params** (`SltEQF`, `SltEQHP`, `SltEQLP`, `SltEQQ`): Present on every block.
+  These are device-internal slot-level EQ parameters. Their values are in a device-native unit
+  that does not correspond to Hz or any schema range. Skip these params during validation;
+  pass through unchanged during round-trips.
+
+- **Integer-indexed enum params** (`type=integer` with `options`): Stored as an integer index
+  into the options array (0 = first option, 1 = second, etc.). Example: `In-Bus: 0` means `"Both"`.
+
+- **Boolean enum params** (`type=boolean` with `options`): Stored as `true`/`false`. Example:
+  `CabOff: false` means `"On"` (not bypassed). The options array is display-only.
+
+- **String enum params** (`type=string` with `options`): Stored as the string value directly.
+
+**`On` property:** Each block has an `On` boolean property (bypass state). This is settable via
+`PUT /object-properties/Evil/Engine/Patch/{BlockName}` along with other block params. When backing
+up a rig, read `On` from the block's own subtree
+(`GET /api/v1/subtree/Evil/Engine/Patch/{BlockName}`) — do **not** rely on `On{N}` from the Chain
+subtree, which does not exist and will always return undefined.
+
+**Computed/read-only properties:** Some block properties are generated by the device for UI display
+and should be excluded from exports and pushes. Known computed properties:
+
+| Block | Property | Notes |
+|-------|----------|-------|
+| `Para_EQ` | `Curve` | 400-element frequency-response array generated by the device. Read-only; always omit from `PUT` and from `RigDefinition`. |
+
+If a backed-up block property contains a large array that was not set during push, it is likely
+a computed property — investigate and add to this list.
 
 ---
 
@@ -526,15 +645,103 @@ chain.
 A complete rig document is in `docs/headrush-rig-example.json`. All 136 primary block type
 schemas (with parameter ranges, units, and enum options) are in `docs/headrush-block-schemas.json`.
 
+## Block Schema Accuracy
+
+`docs/headrush-block-schemas.json` was originally generated from the Headrush product
+documentation (owner's manual and supplementary guides), not from live device introspection.
+This had two consequences that were discovered during live probing in March 2026:
+
+### Parameter naming divergence
+
+The internal API parameter names do not always match the documentation names. In some blocks,
+the documentation describes the knob by its **UI display label** rather than the underlying API
+property name — and those names differ. Examples confirmed by live probe:
+
+| Block | Schema name (from docs) | Actual API name | Device label |
+|---|---|---|---|
+| `AIR Reverb` | `Damp`, `Gain`, `PreDelay`, `Width` | `Time`, `Color`, `Mode`, `Size` | "Time", "Color", "Mode", "Size" |
+| `Auto Q 8 Band EQ` | `Gain1`–`Gain8` | `LowGain`, `HighMidGain`, etc. | Fully descriptive names |
+| `Vocal Harmony` | `EQLowG`, `EQMidG`, `EQHighG` | `EQLow`, `EQMid`, `EQHigh` | "EQ Low", "EQ Mid", "EQ High" |
+
+The inverse is also true: blocks with purely continuous knobs (most drives, compressors,
+simple EQs) had correct API names in the original schema.
+
+### Missing parameters
+
+Complex blocks — particularly the vocal processing chain (`Auto-Tune`, `Vocal Harmony`) and
+synthesizer blocks (`DB-33`, `Hybrid`, `Electric`) — had undocumented parameters that only
+appear when reading live object-properties from the device. For example, `Auto-Tune` has a
+full vibrato/tremolo section (`VibTremOn`, `VibRate`, `VibDelay`, `VibDepth`, `TremDepth`)
+and `Tracking`, `Reference`, `FlexTune`, `Humanize` that are absent from the manual entirely.
+`Vocal Harmony` has `Mode1`–`Mode4` and five sub-parameters per voice (`Pitch`, `PitchAuto`,
+`PitchScale`, `PitchChroma`, `PitchFixed`) that were wholly undocumented.
+
+### Value encoding — confirmed correct
+
+Despite the naming issues, the **value encoding** described in the documentation is accurate:
+- Continuous (`number`) parameters: stored as **0–1 normalized floats** in the API
+- Discrete (`integer`) parameters: stored as **0-based integer indices** (not string enums)
+- Boolean parameters: `true` / `false` directly
+- The `_Synced` sentinel (`-1`) for time parameters when `Sync: true` is as documented
+
+The `min`/`max` ranges and `default` values in the schema are in normalized (0–1) space and
+are reliable for blocks whose param names are correct.
+
+### Reconciliation process (2026-03-20)
+
+All 97 rigs on the device were backed up and parsed to extract ground-truth parameter names,
+types, and labels for 106 unique block types. A probe script (`scripts/probe-blocks.ts`) then
+placed each of the remaining ~40 unrepresented primary block types on a scratch rig and read
+their `object-properties` response directly, extending coverage to 144 blocks. The schema was
+then reconciled against this log (`scripts/reconcile-schemas.py`), and each parameter entry
+now carries a `"verified": true/false` field.
+
+**Reading the `verified` field:**
+- `"verified": true` — param name and type confirmed against live device data
+- `"verified": false` — param is documented but has not been confirmed by live probing; treat with caution
+- `"schema_only": true` — param appeared in documentation but was **not present** on the device; do not use
+
+### Ongoing accumulation
+
+`docs/block-probe-log.json` is a living document. Each entry records a `values_seen` array for
+every integer (enum) parameter, tracking which option indices have been observed on real rigs.
+`rr rig backup` silently appends any newly-seen integer values to this array as a background
+side effect — no output, no failure modes. Over time, `values_seen` converges toward the full
+valid range for each enum, giving increasing confidence that the schema's `options` arrays are
+complete and correctly ordered. To re-run a full reconciliation pass after accumulating new
+data, run `python3 scripts/reconcile-schemas.py`.
+
 ## Rig Construction Workflow
 
-The correct approach for programmatic rig construction (e.g., from `rr rig generate`):
+The correct approach for programmatic rig construction (e.g., from `rr rig generate`).
+Confirmed working via live testing 2026-03-20:
 
-1. `POST /object-method/Evil/API/Rigs/makeNewRig` `{"arguments": [-1]}` — create a new blank rig
-2. For each block slot: `POST /object-method/Evil/Engine/Patch/Chain/setModuleTypeInternal` `{"arguments": [slotNumber, moduleTypeId]}`
-3. For each block's parameters: `PUT /object-properties/Evil/Engine/Patch/{BlockObjectName}` with the parameter values
-4. Set rig-level properties (name, tempo, routing): `PUT /object-properties/Evil/Engine/Patch/Rig`
-5. `POST /object-method/Evil/API/Rigs/saveRigAs` `{"arguments": ["Rig Name", -1]}`
+1. If current rig is dirty, call `POST /object-method/Evil/API/RigSaveDialog/discard` first.
+2. `POST /object-method/Evil/API/Rigs/makeNewRig` `{"arguments": [-1]}` — create a new blank rig.
+3. For each block slot: `POST /object-method/Evil/Engine/Patch/Chain/setModuleTypeInternal` `{"arguments": [slotNumber - 1, moduleTypeId]}` — **slot is 0-indexed here**, despite chain properties using 1-indexed names (`ModuleType1`–`ModuleType14`). Pass the chain slot number minus 1. The device automatically infers and sets `EffectType{N}` correctly when this is called (Cab=3, Amp=2, etc.) — do **not** set `EffectType{N}` manually in the subsequent Chain PUT.
+4. For each block's parameters: `PUT /object-properties/Evil/Engine/Patch/{BlockObjectName}` with the parameter values, **including `On` (boolean) to set bypass state**. Response is `200 OK` with empty body.
+5. Set chain-level properties: `PUT /object-properties/Evil/Engine/Patch/Chain` with `Routing`, `RigIsStereo`, `VoxIsStereo`, `Tails`, `DoubleSwitch`. **Do NOT include `On{N}` — it does not exist on the Chain object.**
+6. Set rig-level properties (name, tempo): `PUT /object-properties/Evil/Engine/Patch/Rig`
+7. Set input/output/mix/footswitch via their respective paths.
+8. `POST /object-method/Evil/API/Rigs/saveRigAs` `{"arguments": ["Rig Name", -1]}`
+
+To switch to an existing rig:
+```
+POST /object-method/Evil/API/Rigs/loadRigConfirm
+{"arguments": ["<uuid>", ""]}   ← second arg must be empty string
+```
+
+**Round-trip fidelity (confirmed 2026-03-20):** A backup→push→backup cycle produces byte-identical
+`RigDefinition` JSON when all of the above is followed correctly. Key requirements for fidelity:
+- Do NOT clamp numeric block params to schema ranges — the device stores values in internal units
+  that may fall outside the UI-facing ranges documented in `headrush-block-schemas.json`.
+- `SltEQ*` params (`SltEQF`, `SltEQHP`, `SltEQLP`, `SltEQQ`) are device-internal; pass through
+  unchanged, skip schema validation.
+- Use `slot - 1` for `setModuleTypeInternal` to preserve original slot positions.
+- Exclude computed block properties (`Curve` on Para EQ, and any similar device-generated arrays)
+  from exports — they will differ on each read and cannot be meaningfully round-tripped.
+- Read block `On` (bypass state) from each block's own subtree during export. `On{N}` on the Chain
+  does not exist; reading it always returns undefined.
 
 Block object names use underscores for spaces (e.g., "Para EQ" → `Para_EQ`). The block name in
 `serializeBlock` uses spaces (the original name from the `ModuleTypes` list).
@@ -551,23 +758,28 @@ external files via string properties:
 - **Clone blocks:** `LoadedClone` (string) — path to the `.hrac` or similar clone file
 - **IR blocks:** `IR` (string) — path to the `.wav` IR file
 
-USB storage is mounted at `/media/FILES`. Example file tree:
-```
-/media/FILES/
-  IR/IR/
-    FREE TJ Ai IR Pack Dec 2024/
-      3 Fav IRs/44.1k/  48k/  96k/
-      TJ Scumback 2x12 M75 Pack/44.1k/  48k/  96k/
-    RJ Electric IR Pack/
-      Fender Pro Reverb/  Marshall 1960AV/  Marshall 1960BHW/
-```
+USB storage mount point: observed as `/media/External/` on the test device (not `/media/FILES/` as
+originally documented). The mount point may vary by device or firmware version — confirm by reading
+a live rig that has USB files loaded.
 
-**File path formats confirmed:**
-- USB SuperClone: `/media/FILES/Tone Junkie/JA100 1 SuperClone.sc` — absolute path, `.sc` extension
-- USB Amp Clone: `/media/FILES/Tone Junkie/67 DLX DRV CH1 CLN.ac` — absolute path, `.ac` extension
+**File path formats confirmed from live rig capture (2026-03-20):**
+- USB SuperClone: `/media/External/Tone Junkie/AC80 KOT SuperClone.sc` — absolute path, `.sc` extension
+- USB IR: `/media/External/IR/IR/RJ Electric IR Pack/Fender Pro Reverb/SM7B/JensenC12N_SM7B_EDGE1_dc.wav` — absolute path, `.wav`
 - Built-in IR: `Impulse Responses/HeadRush/Tangerine412/Tangerine412_141_Balanced.wav` — relative path (no leading `/`), internal device storage
-- USB IR: expected `/media/FILES/IR/...path.../filename.wav` (absolute, not yet confirmed)
+- USB Amp Clone: `.ac` extension (path format unconfirmed from live capture)
 - Amp/Cab/ReValver presets: just the display name string (e.g. `"+1x15 Open Back"`) set via `PresetName`
+
+Example file tree (captured from live device):
+```
+/media/External/
+  Tone Junkie/
+    AC80 KOT SuperClone.sc
+    ...
+  IR/IR/
+    RJ Electric IR Pack/
+      Fender Pro Reverb/SM7B/JensenC12N_SM7B_EDGE1_dc.wav
+      ...
+```
 
 **Critical:** file paths are **not included in `serializeBlock` output** — `LoadedClone` and
 `IR` appear as `{"type": 8, "string": ""}` in serialized data regardless of what is loaded.
@@ -575,7 +787,8 @@ They must be set as a separate step via `PATCH object-properties` after placing 
 
 **`type: 8`** — file path / device display string. Cannot be set via `deserializeBlock`.
 Use `PUT /api/v1/object-properties/Evil/Engine/Patch/{BlockObjectName}` with
-`{"LoadedClone": "/media/FILES/..."}` or `{"IR": "Impulse Responses/..."}`.
+`{"LoadedClone": "/media/External/..."}` or `{"IR": "Impulse Responses/..."}`.
+(Use whatever absolute path the device reports for the USB mount — see Clone and IR Blocks section.)
 
 Complete rig examples with file references:
 - `docs/headrush-rig-example.json` — vocal/ambient rig ("40-VOX-Ambient"), Vocal routing
