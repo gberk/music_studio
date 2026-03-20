@@ -42,44 +42,49 @@ Prints all rigs stored on the device to stdout, one per line, numbered starting 
 
 ## `rr rig load <name|index>`
 
-Switches the active rig on the device.
+Switches the active rig on the device. If the current rig has unsaved changes, they are
+discarded before loading.
 
 **Arguments:**
 - `<name|index>` — rig name (case-insensitive match) or 1-based index from `rr rig list`
 
-**stdout:** nothing
+**stdout:** `Loaded: <name>`
 
-**stderr:** `Loaded: <name>`
+**stderr:** nothing
 
 **Exit codes:**
 - 0 — success
 - 1 — device unreachable, or no rig found matching the argument
 
-**Errors:**
+**Errors (to stderr):**
 - No match: `Error: No rig named "<name>". Run 'rr rig list' to see available rigs.`
 
 ---
 
 ## `rr rig backup [name]`
 
-Exports rigs from the device and saves them to the vault.
+Exports rigs from the device and saves them to the vault. Side effect: loads each rig on the
+device during export — the active rig will cycle through each exported rig in sequence.
 
 **Arguments:**
 - `[name]` — optional rig name (case-insensitive match); if omitted, all rigs are backed up
 
-**stdout:** nothing
-
-**stderr:** one summary line per rig saved:
+**stdout:** one summary line per rig on success:
 ```
   ✓ Mayer Clean → Rigs/Mayer Clean.md
   ✓ 40-VOX-Ambient → Rigs/40-VOX-Ambient.md
 ```
 
-**Exit codes:**
-- 0 — success
-- 1 — device unreachable, or named rig not found
+**stderr:** progress line per rig (`Exporting "<name>"...`), and per-rig error lines on failure:
+```
+  ✗ <name>: <error message>
+```
 
-**Errors:**
+**Exit codes:**
+- 0 — success (individual rig failures are non-fatal; only the overall device/config errors exit 1)
+- 1 — device unreachable, vault not configured, or named rig not found
+
+**Errors (to stderr):**
 - Named rig not found: `Error: No rig named "<name>". Run 'rr rig list' to see available rigs.`
 
 **Vault output per rig:**
@@ -93,21 +98,23 @@ Two files are saved to the vault for each rig:
 
 ## `rr rig push <file>`
 
-Validates a `RigDefinition` JSON file and pushes it to the device. On success, saves the rig to the vault.
+Validates a `RigDefinition` JSON file and pushes it to the device as a **new rig**. On success,
+saves the rig to the vault. This command always creates a new rig via `makeNewRig` + `saveRigAs`
+— it does not overwrite an existing rig even if one with the same name exists.
 
 **Arguments:**
 - `<file>` — path to a `RigDefinition` JSON file
 
-**stdout:** nothing
+**stdout:** `Pushed: <name> → Rigs/<name>.md (id: <id>)` on success
 
 **stderr:**
 - On hard validation failure: one error per line, then exits 1
-- On warnings: each warning prefixed with `Warning:`, then continues
-- On success: `<name> → Rigs/<name>.md`
+- On warnings: each warning prefixed with `Warning:`, then push continues
+- On per-section device errors: `Warning: could not set params for block "<name>": <error>`
 
 **Exit codes:**
 - 0 — success (with optional warnings)
-- 1 — validation hard failure, device unreachable, or file not found
+- 1 — validation hard failure, device unreachable, file not found, or JSON parse failure
 
 **Validation — hard failures (print to stderr, exit 1):**
 - Required top-level fields missing: `chain`, `blocks`, `rig`, `input`, `output`, `footswitch`
@@ -115,18 +122,24 @@ Validates a `RigDefinition` JSON file and pushes it to the device. On success, s
 - Duplicate slot assignments in `chain`
 - Routing mode outside 0–9
 - A block named in `chain` with no corresponding entry in `blocks`
-- Footswitch switch indices outside 1–10
-- Scene slot indices outside 1–14
-- Block names not in the 136 known types (lists the offending name)
-- Enum parameter values not matching any documented option for that parameter
+- Footswitch switch mode values outside 0–2
+- Scene slot mode values outside 0–2
+- Block names not in the 272 known types (lists the offending name)
+- String enum parameter values not matching any documented option for that parameter
 
-**Validation — warnings (print to stderr with `Warning:` prefix, continue):**
-- Numeric parameter values outside the documented min/max range — the value is clamped to the range before pushing
-- File path parameters: USB paths not starting with `/media/FILES/`, or built-in paths with a leading `/`
+**Validation — warnings (print to stderr with `Warning:` prefix, push continues):**
+- Numeric parameter values outside the documented min/max range. The value is **not** modified
+  — it is sent to the device unchanged. The device stores parameter values in device-internal
+  units that often differ from the UI display ranges documented in the block schemas; backed-up
+  values may legitimately fall outside the documented range.
+- `SltEQF`, `SltEQHP`, `SltEQLP`, `SltEQQ` parameters are skipped in validation entirely —
+  these are device-internal slot-level EQ parameters whose values have no correspondence to the
+  schema ranges.
+- File path parameters: USB paths not starting with `/media/`, or built-in paths with a leading `/`
 
 **After successful push:**
-- The rig is saved to the vault as if `rr rig backup <name>` had run: `Rigs/{name}.md` and `Rigs/{name}.json`
-- If the `RigDefinition` includes a `setlist` field, the rig is assigned to that setlist after saving. If the assignment fails or no API method exists, a warning is printed and the command succeeds.
+- The rig is saved to the vault: `Rigs/{name}.md` and `Rigs/{name}.json`
+- If the `RigDefinition` includes a `setlist` field, the rig is assigned to that setlist after saving. If the assignment fails, a warning is printed and the command succeeds.
 
 ---
 
@@ -140,11 +153,11 @@ Deletes a rig from the device.
 **Options:**
 - `--yes` — skip confirmation prompt
 
-**stdout:** nothing
+**stdout:** `Deleted: <name>` on success
 
 **stderr:**
 - Without `--yes`: `Delete "<name>" from device? This cannot be undone. [y/N]`
-- On success: `Deleted: <name>`
+- On abort: `Aborted.`
 
 **Exit codes:**
 - 0 — success or user declined
@@ -153,7 +166,7 @@ Deletes a rig from the device.
 **Notes:**
 - Vault backup files (`Rigs/{name}.md`, `Rigs/{name}.json`) are not removed. They remain as a record of the deleted rig.
 
-**Errors:**
+**Errors (to stderr):**
 - No match: `Error: No rig named "<name>". Run 'rr rig list' to see available rigs.`
 
 ---
@@ -169,20 +182,20 @@ Renames a rig on the device.
 **Options:**
 - `--yes` — skip confirmation prompt
 
-**stdout:** nothing
+**stdout:** `Renamed: <name> → <new-name>` on success
 
 **stderr:**
 - Without `--yes`: `Rename "<name>" to "<new-name>"? [y/N]`
-- On success: `Renamed: <name> → <new-name>`
+- On abort: `Aborted.`
 
 **Exit codes:**
 - 0 — success or user declined
 - 1 — device unreachable, no rig found matching `<name>`, or a rig named `<new-name>` already exists
 
 **Notes:**
-- If a vault backup exists at `Rigs/{name}.md`, both the `.md` and `.json` files are renamed to match the new name, and the frontmatter `name` field is updated.
+- If a vault backup exists at `Rigs/{name}.md`, both the `.md` and `.json` files are renamed to match the new name, and the frontmatter `name` and `data` fields are updated. The `PresetName` field inside the JSON is also updated.
 
-**Errors:**
+**Errors (to stderr):**
 - No match: `Error: No rig named "<name>". Run 'rr rig list' to see available rigs.`
 - Name collision: `Error: A rig named "<new-name>" already exists.`
 
@@ -190,7 +203,10 @@ Renames a rig on the device.
 
 ## RigDefinition
 
-A `RigDefinition` is a JSON object representing the complete state of a Headrush rig. It is produced by `rr rig backup` (via export) and consumed by `rr rig push`. All fields are assembled from and restored to the device in order: chain first, then blocks, then globals (`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`), then footswitch.
+A `RigDefinition` is a JSON object representing the complete state of a Headrush rig. It is
+produced by `rr rig backup` (via export) and consumed by `rr rig push`. All fields are assembled
+from and restored to the device: chain first, then blocks, then globals (`rig`, `input`,
+`inputVocal`, `output`, `outputVocal`, `mix`), then footswitch.
 
 **Required fields:**
 
@@ -210,13 +226,43 @@ A `RigDefinition` is a JSON object representing the complete state of a Headrush
 | `inputVocal` | Vocal gate, 3-band EQ, high-pass |
 | `outputVocal` | Vocal volume, stereo width |
 | `mix` | Path A/B levels, panning, delay, crossfade |
-| `setlist` | Name of the setlist to assign this rig to on push; ignored by `exportRig()` |
+| `setlist` | Name of the setlist to assign this rig to on push; not stored by `exportRig()` |
+
+**Block parameter values:**
+
+Block parameters are stored in device-internal units, not UI display units. The schema ranges
+in `docs/headrush-block-schemas.json` reflect UI display values (Hz, dB, ms, etc.); the values
+stored in a `RigDefinition` may fall outside those ranges. Do not clamp or convert these values.
+
+Computed/read-only properties are excluded from export and must not be included in push:
+- `Curve` on `Para EQ` — a 400-element frequency-response array generated by the device for
+  UI display. Not settable; excluded from `RigDefinition.blocks`.
+
+`SltEQF`, `SltEQHP`, `SltEQLP`, `SltEQQ` are device-internal slot EQ parameters present on
+every block. They are included in `RigDefinition.blocks` (exported and restored) but skipped
+in validation.
+
+**Footswitch layout:**
+
+The Headrush Core has 5 physical switches exposed across two banks. Switch indices in the API
+do not match the physical bank order:
+
+| API indices | Bank | Access |
+|---|---|---|
+| SW6–SW10 | A bank | Active by default on power-on |
+| SW1–SW5 | B bank | Accessed by holding a switch |
+
+Conversion: A bank position N = SW index N+5. B bank position N = SW index N.
+
+Non-settable footswitch properties are excluded from export and push — they cause a 404 if
+sent via PUT. See `filterFootswitch()` in `src/lib/headrush.ts` for the current exclusion list
+(`Scene{N}`, `State2Scene{N}` aggregate keys, and `.rig`-format colour constants).
 
 **Constraints:**
-- Block names must be from the 136 known types documented in `docs/block-schemas/`
+- Block names must be from the 272 known types in `docs/headrush-block-schemas.json`
 - Slot numbers are integers 1–14
 - Routing mode is an integer 0–9
 - Footswitch switch indices are 1–10; scene slot indices are 1–14
-- Numeric parameter values must be within the documented min/max range for the block and parameter
-- Enum parameter values must exactly match a documented option string
-- File path parameters: USB paths start with `/media/FILES/`; built-in paths are relative (no leading `/`)
+- String enum parameter values must exactly match a documented option string
+- Integer enum parameters are stored as 0-based option indices; boolean enum parameters as `true`/`false`
+- File path parameters: USB paths start with `/media/`; built-in paths are relative (no leading `/`)
