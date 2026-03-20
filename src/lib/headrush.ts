@@ -522,15 +522,23 @@ export class HeadrushCoreClient {
   /**
    * Switch the active rig on the device.
    * NOTE: this changes what the user sees on the device display.
+   *
+   * Uses `loadRigConfirm` (the method the web UI uses) with an empty second arg.
+   * If the current rig is dirty, discards unsaved changes before loading.
    */
   async loadRig(id: string): Promise<void> {
     await this.ensureWebSocket();
-    const rigs = await this.listRigs();
-    const rig = rigs.find((r) => r.id === id);
-    if (!rig) {
-      throw new Error(`Rig with ID "${id}" not found on device.`);
+
+    // If current rig has unsaved changes, discard them so loadRigConfirm doesn't block.
+    const rigsState = await this.request<Record<string, { value: Record<string, unknown> }>>(
+      'GET', 'subtree/Evil/API/Rigs',
+    );
+    const dirty = rigsState['/Evil/API/Rigs']?.value?.dirty as boolean | undefined;
+    if (dirty) {
+      await this.methodCall<void>('Evil/API/RigSaveDialog', 'discard', []);
     }
-    await this.methodCall<boolean>('Evil/API/Rigs', 'loadRig', [id, rig.name]);
+
+    await this.methodCall<boolean>('Evil/API/Rigs', 'loadRigConfirm', [id, '']);
   }
 
   /**
@@ -575,7 +583,11 @@ export class HeadrushCoreClient {
       }
     }
 
-    // Fetch per-block properties for each occupied slot
+    // Fetch per-block properties for each occupied slot.
+    // Computed/read-only properties (e.g. Curve on Para EQ — a 400-point frequency-response
+    // array the device generates for UI display) are excluded: they are not settable via the
+    // API and change whenever the device recomputes them, causing false round-trip diffs.
+    const COMPUTED_BLOCK_PROPS = new Set(['Curve']);
     const blocks: Record<string, Record<string, unknown>> = {};
     for (const slot of slots) {
       const urlName = blockName2Url(slot.blockName);
@@ -585,7 +597,14 @@ export class HeadrushCoreClient {
         );
         const blockPath = `/Evil/Engine/Patch/${urlName}`;
         const blockValue = blockResp[blockPath]?.value ?? {};
-        blocks[slot.blockName] = blockValue;
+        // Strip computed props and back-fill slot.on from the block's own On property.
+        // On{N} does not exist on the Chain object, so we read it here from the block itself.
+        const filtered: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(blockValue)) {
+          if (!COMPUTED_BLOCK_PROPS.has(k)) filtered[k] = v;
+        }
+        blocks[slot.blockName] = filtered;
+        slot.on = (blockValue.On as boolean) ?? true;
       } catch (err) {
         process.stderr.write(`Warning: could not read block "${slot.blockName}": ${err}\n`);
         blocks[slot.blockName] = {};
@@ -610,7 +629,7 @@ export class HeadrushCoreClient {
       output: outputResp['/Evil/Engine/Patch/Output']?.value ?? {},
       outputVocal: outputVocalResp['/Evil/Engine/Patch/Output_Vocal']?.value ?? {},
       mix: mixResp['/Evil/Engine/Patch/Mix']?.value ?? {},
-      footswitch: fsResp['/Evil/Engine/FootSwitch']?.value ?? {},
+      footswitch: filterFootswitch(fsResp['/Evil/Engine/FootSwitch']?.value ?? {}),
     };
   }
 
@@ -637,17 +656,22 @@ export class HeadrushCoreClient {
     await this.methodCall<boolean>('Evil/API/Rigs', 'makeNewRig', [-1]);
     await sleep(200);
 
-    // 2. Set chain slot types (block type for each occupied slot)
+    // 2. Set chain slot types (block type for each occupied slot).
+    // Despite chain properties being named ModuleType1–ModuleType14 (1-indexed), the
+    // setModuleTypeInternal method takes a 0-indexed slot argument. Passing slot N places
+    // the block in chain position N+1. Confirmed via live round-trip testing: passing slot
+    // numbers directly (without -1) caused all blocks to appear one slot higher than expected.
     for (const slot of rig.chain.slots) {
       await this.methodCall<boolean>(
         'Evil/Engine/Patch/Chain',
         'setModuleTypeInternal',
-        [slot.slot, slot.moduleType],
+        [slot.slot - 1, slot.moduleType],
       );
     }
     await sleep(200);
 
-    // 3. Set per-block parameters
+    // 3. Set per-block parameters. On state is included in params (exported from the block's
+    // own On property — On{N} does not exist on the Chain object).
     for (const [blockName, params] of Object.entries(rig.blocks)) {
       if (Object.keys(params).length === 0) continue;
       const urlName = blockName2Url(blockName);
@@ -659,16 +683,13 @@ export class HeadrushCoreClient {
     }
 
     // 4. Set chain-level properties (routing, stereo flags, tails)
+    // Note: On{N} is not a chain property — it lives on each block object (set in step 3).
     await this.request('PUT', 'object-properties/Evil/Engine/Patch/Chain', {
       Routing: rig.chain.routing,
       RigIsStereo: rig.chain.isStereo,
       VoxIsStereo: rig.chain.voxIsStereo,
       Tails: rig.chain.tails,
       ...(rig.chain.doubleSwitch !== undefined && { DoubleSwitch: rig.chain.doubleSwitch }),
-      // Set On{N} for each slot
-      ...Object.fromEntries(
-        rig.chain.slots.map((s) => [`On${s.slot}`, s.on]),
-      ),
     });
 
     // 5. Set rig-level properties (name, tempo, etc.)
@@ -694,8 +715,9 @@ export class HeadrushCoreClient {
     }
 
     // 7. Set footswitch data
-    if (Object.keys(rig.footswitch).length > 0) {
-      await this.request('PUT', 'object-properties/Evil/Engine/FootSwitch', rig.footswitch);
+    const fsToSet = filterFootswitch(rig.footswitch);
+    if (Object.keys(fsToSet).length > 0) {
+      await this.request('PUT', 'object-properties/Evil/Engine/FootSwitch', fsToSet);
     }
 
     // 8. Save the rig
@@ -793,7 +815,9 @@ export class HeadrushCoreClient {
       const body = await resp.text().catch(() => '');
       throw new Error(`HTTP ${resp.status} ${resp.statusText} on ${method} /${pathSuffix}: ${body}`);
     }
-    return resp.json() as Promise<T>;
+    const text = await resp.text();
+    if (!text) return undefined as unknown as T;
+    return JSON.parse(text) as T;
   }
 
   private async methodCall<T>(objectPath: string, method: string, args: unknown[]): Promise<T> {
@@ -918,37 +942,60 @@ export async function validateRigDefinition(rig: RigDefinition): Promise<Validat
     const blockSchema = schemas[schemaKey];
 
     for (const [paramName, paramValue] of Object.entries(params)) {
+      // SltEQ* are device-internal slot-level EQ params present on every block.
+      // Their values are stored in a device-internal unit that doesn't match schema ranges.
+      if (paramName.startsWith('SltEQ')) continue;
+
       const paramSchema = blockSchema[paramName];
       if (!paramSchema) continue; // unknown param — don't validate
 
       if (paramSchema.options) {
-        // Enum param — hard-fail on unknown value
-        if (typeof paramValue !== 'string' || !paramSchema.options.includes(paramValue)) {
-          errors.push(
-            `Error: Block "${blockName}" param "${paramName}" value "${paramValue}" is not a valid option. ` +
-            `Expected one of: ${paramSchema.options.join(', ')}.`,
-          );
+        if (paramSchema.type === 'string') {
+          // String enum — hard-fail on unknown value
+          if (typeof paramValue !== 'string' || !paramSchema.options.includes(paramValue)) {
+            errors.push(
+              `Error: Block "${blockName}" param "${paramName}" value "${paramValue}" is not a valid option. ` +
+              `Expected one of: ${paramSchema.options.join(', ')}.`,
+            );
+          }
+        } else if (paramSchema.type === 'integer') {
+          // Integer-indexed enum — validate it's an integer index within range
+          if (typeof paramValue !== 'number' || !Number.isInteger(paramValue) ||
+              paramValue < 0 || paramValue >= paramSchema.options.length) {
+            errors.push(
+              `Error: Block "${blockName}" param "${paramName}" value "${paramValue}" is not a valid option index. ` +
+              `Expected integer 0–${paramSchema.options.length - 1} (${paramSchema.options.join(', ')}).`,
+            );
+          }
+        } else if (paramSchema.type === 'boolean') {
+          // Boolean enum (e.g. On/Off stored as true/false) — just validate it's a boolean
+          if (typeof paramValue !== 'boolean') {
+            errors.push(
+              `Error: Block "${blockName}" param "${paramName}" value "${paramValue}" must be a boolean.`,
+            );
+          }
         }
       } else if (paramSchema.type === 'number' && paramSchema.min !== undefined && paramSchema.max !== undefined) {
-        // Numeric param — clamp with warning
+        // Numeric param — warn if out of documented range, but do NOT clamp.
+        // Block param values are stored by the device in internal units that may differ
+        // from the UI-facing ranges in the schema (e.g. normalized 0–1 vs Hz).
+        // Mutating backed-up values would corrupt round-trips.
         if (typeof paramValue === 'number') {
           if (paramValue < paramSchema.min || paramValue > paramSchema.max) {
-            const clamped = Math.max(paramSchema.min, Math.min(paramSchema.max, paramValue));
             warnings.push(
-              `Block "${blockName}" param "${paramName}" value ${paramValue} clamped to ${clamped} ` +
-              `(range: ${paramSchema.min}–${paramSchema.max}).`,
+              `Block "${blockName}" param "${paramName}" value ${paramValue} is outside documented range ` +
+              `(${paramSchema.min}–${paramSchema.max}).`,
             );
-            // Mutate the params object in place so the clamped value is used
-            params[paramName] = clamped;
           }
         }
       } else if (paramSchema.type === 'string') {
         // File path param — warn if suspicious but don't fail
         if (typeof paramValue === 'string' && paramValue.length > 0) {
-          if (paramValue.startsWith('/') && !paramValue.startsWith('/media/FILES/')) {
+          // USB mount point observed as /media/External/ on test device; may vary.
+          if (paramValue.startsWith('/') && !paramValue.startsWith('/media/')) {
             warnings.push(
               `Block "${blockName}" param "${paramName}" path "${paramValue}" ` +
-              `starts with "/" but not "/media/FILES/" — verify this file exists on the device.`,
+              `starts with "/" but not "/media/" — verify this file exists on the device.`,
             );
           }
         }
@@ -964,6 +1011,27 @@ export async function validateRigDefinition(rig: RigDefinition): Promise<Validat
 /** Convert block display name to URL path component: spaces → underscores. */
 export function blockName2Url(blockName: string): string {
   return blockName.replace(/ /g, '_');
+}
+
+/**
+ * Strip non-settable properties from a footswitch value object before export or push.
+ *
+ * The API subtree for /Evil/Engine/FootSwitch includes a handful of aggregate or read-only
+ * entries that are not valid PUT targets:
+ * - Scene{N} / State2Scene{N} — empty-string aggregate nodes; the individual per-slot
+ *   properties (Scene{N}_{slot}_Mode, etc.) are the actual settable properties.
+ * - .rig-format colour constants (ColourBlue, ColourGreen, ColourPink, SystemColour,
+ *   TapTempoColour) — present in native .rig files but not in the API property model.
+ * Sending any of these in a PUT causes a 404 for the entire request.
+ */
+function filterFootswitch(fs: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fs)) {
+    if (/^(State2)?Scene\d+$/.test(k)) continue;
+    if (['ColourBlue', 'ColourGreen', 'ColourPink', 'SystemColour', 'TapTempoColour'].includes(k)) continue;
+    result[k] = v;
+  }
+  return result;
 }
 
 function sleep(ms: number): Promise<void> {

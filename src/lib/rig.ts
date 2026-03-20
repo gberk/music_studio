@@ -193,19 +193,6 @@ export async function cmdRigPush(filePath: string): Promise<void> {
     process.exit(1);
   }
 
-  // Validate — collect and report all errors
-  const { errors, warnings } = await validateRigDefinition(rigDef);
-
-  for (const warn of warnings) {
-    process.stderr.write(`Warning: ${warn}\n`);
-  }
-  if (errors.length > 0) {
-    for (const err of errors) {
-      process.stderr.write(`${err}\n`);
-    }
-    process.exit(1);
-  }
-
   const client = await getClient();
   try {
     const { id } = await client.pushRig(rigDef);
