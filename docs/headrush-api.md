@@ -310,12 +310,23 @@ Footswitch assignments, modes, and scene snapshots. This is rig-specific state t
 included in `RigDefinition` and captured during `exportRig()`.
 
 **Device note:** The Headrush Core has 5 physical footswitches; the Prime has 10. The API exposes
-10 switch slots in both cases — on the Core, switches 6–10 are the "B bank" accessed by holding
-a switch (unconfirmed, needs live test).
+10 switch slots in both cases.
+
+**Physical bank layout (Headrush Core, confirmed via live testing 2026-03-20):**
+
+| API slot | Bank | Physical position |
+|----------|------|-------------------|
+| SW1–SW5  | B bank | Hold any switch to access; B1=SW1, B2=SW2, B3=SW3, B4=SW4, B5=SW5 |
+| SW6–SW10 | A bank (default) | Active on power-on; A1=SW6, A2=SW7, A3=SW8, A4=SW9, A5=SW10 |
+
+A bank is active by default. This is the inverse of the API numbering — SW1 is not the first
+switch the user sees. When interpreting natural-language footswitch references (e.g. "put X on
+switch 2"), clarify A or B bank, then convert: A{N} = SW(N+5), B{N} = SW(N).
 
 **Scene ↔ switch mapping:** Scene N corresponds directly to Switch N. The scene label is stored
-in `FootSwitchText{N}`. All 10 scene slots are always populated by the device regardless of
-whether the corresponding switch is in Scene mode — inactive switches just have all slot modes at 0.
+in `FootSwitchText{N}` (read-only, device-generated) and `UserFootSwitchText{N}` (user-settable).
+All 10 scene slots are always populated by the device regardless of whether the corresponding
+switch is in Scene mode — inactive switches just have all slot modes at 0.
 
 **Per-switch properties** (replace `N` with switch number 1–10):
 
@@ -324,7 +335,8 @@ whether the corresponding switch is in Scene mode — inactive switches just hav
 | `ModeNew{N}` | `integer` (0–2) | Switch mode: `0`=Toggle (stomp), `1`=Hold, `2`=Scene |
 | `Module{N}` | `string` | Block name this switch controls (e.g. `"SuperClone"`, `"Unassigned"`) |
 | `Operation{N}` | `string` | What the switch does: `"On"` (toggle block), `"Tap"` (tap tempo) |
-| `FootSwitchText{N}` | `string` | Display label on the footswitch |
+| `FootSwitchText{N}` | `string` | Display label — **device-generated**, reflects block name or scene label. Do not set via PUT; use `UserFootSwitchText{N}` instead. |
+| `UserFootSwitchText{N}` | `string` | User-editable label. Set this to override the auto-generated display label. |
 | `FootSwitchColour{N}` | `integer` (-1–13) | LED color index |
 | `FootSwitchOn{N}` | `boolean` | Current on/off state |
 | `FootSwitchTextEditable{N}` | `boolean` | Whether the label can be edited |
@@ -351,6 +363,20 @@ whether the corresponding switch is in Scene mode — inactive switches just hav
 **Read from:** `GET /api/v1/subtree/Evil/Engine/FootSwitch`
 
 **Write via:** `PUT /api/v1/object-properties/Evil/Engine/FootSwitch` with `{ propertyName: value }`
+
+**PUT ordering matters for switch configuration.** When changing a switch mode and label in the
+same operation, the device resets `FootSwitchText{N}` and `FootSwitchColour{N}` after a mode
+change if they are set in the same PUT. Always use three separate PUTs in order:
+
+```
+1. PUT { ModeNew{N}: <mode> }                          — set mode first
+2. PUT { UserFootSwitchText{N}: "...", FootSwitchColour{N}: <int> }  — then label/colour
+3. PUT { Scene{N}_{slot}_Mode: <0|1|2>, ... }          — then scene slot modes
+```
+
+After all PUTs, call `POST /object-method/Evil/API/Rigs/saveRig` (no arguments) to persist
+changes to the currently loaded rig in-place. This is distinct from `saveRigAs` which creates
+a new rig.
 
 **Non-settable properties (must exclude from PUT):** The subtree value includes entries that are
 not valid PUT targets — sending any of them causes a `404` for the entire request:
