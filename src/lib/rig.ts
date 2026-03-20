@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import matter from 'gray-matter';
 import { loadConfig } from './config.js';
-import { HeadrushCoreClient, validateRigDefinition, ROUTING_NAMES } from './headrush.js';
+import { HeadrushCoreClient, ROUTING_NAMES } from './headrush.js';
 import type { RigDefinition } from './headrush.js';
 
 // ─── Vault helpers ─────────────────────────────────────────────────────────────
