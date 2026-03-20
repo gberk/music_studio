@@ -1,10 +1,52 @@
 import readline from 'readline';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import fs from 'fs-extra';
 import matter from 'gray-matter';
 import { loadConfig } from './config.js';
 import { HeadrushCoreClient, ROUTING_NAMES } from './headrush.js';
 import type { RigDefinition } from './headrush.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PROBE_LOG_PATH = path.join(__dirname, '../../docs/block-probe-log.json');
+
+// ─── Probe log ─────────────────────────────────────────────────────────────────
+
+// Silently merge integer param values observed in a backed-up rig into the
+// probe log. No-ops if the log doesn't exist. Called only from cmdRigBackup
+// so values are always guaranteed to come from the device.
+async function updateProbeLog(rigDef: RigDefinition): Promise<void> {
+  type ProbeParam = { type: string; values_seen: unknown[] };
+  type ProbeLog = Record<string, Record<string, ProbeParam>>;
+
+  let log: ProbeLog;
+  try {
+    log = await fs.readJson(PROBE_LOG_PATH);
+  } catch {
+    return;
+  }
+
+  let changed = false;
+  for (const [blockName, params] of Object.entries(rigDef.blocks)) {
+    const logBlock = log[blockName];
+    if (!logBlock) continue;
+    for (const [param, val] of Object.entries(params)) {
+      const logParam = logBlock[param];
+      if (!logParam || logParam.type !== 'integer') continue;
+      if (typeof val !== 'number' || !Number.isInteger(val)) continue;
+      if (!logParam.values_seen.includes(val)) {
+        logParam.values_seen.push(val);
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) {
+    await fs.writeJson(PROBE_LOG_PATH, log, { spaces: 2 });
+  }
+}
 
 // ─── Vault helpers ─────────────────────────────────────────────────────────────
 
@@ -158,6 +200,7 @@ export async function cmdRigBackup(name?: string): Promise<void> {
         process.stderr.write(`Exporting "${rig.name}"...\n`);
         const rigDef = await client.exportRig(rig.id);
         const { notePath } = await saveRigToVault(config.vaultPath, rigDef);
+        void updateProbeLog(rigDef);
         const vaultRel = path.relative(config.vaultPath, notePath);
         process.stdout.write(`  ✓ ${rig.name} → ${vaultRel}\n`);
       } catch (err) {

@@ -645,6 +645,72 @@ chain.
 A complete rig document is in `docs/headrush-rig-example.json`. All 136 primary block type
 schemas (with parameter ranges, units, and enum options) are in `docs/headrush-block-schemas.json`.
 
+## Block Schema Accuracy
+
+`docs/headrush-block-schemas.json` was originally generated from the Headrush product
+documentation (owner's manual and supplementary guides), not from live device introspection.
+This had two consequences that were discovered during live probing in March 2026:
+
+### Parameter naming divergence
+
+The internal API parameter names do not always match the documentation names. In some blocks,
+the documentation describes the knob by its **UI display label** rather than the underlying API
+property name — and those names differ. Examples confirmed by live probe:
+
+| Block | Schema name (from docs) | Actual API name | Device label |
+|---|---|---|---|
+| `AIR Reverb` | `Damp`, `Gain`, `PreDelay`, `Width` | `Time`, `Color`, `Mode`, `Size` | "Time", "Color", "Mode", "Size" |
+| `Auto Q 8 Band EQ` | `Gain1`–`Gain8` | `LowGain`, `HighMidGain`, etc. | Fully descriptive names |
+| `Vocal Harmony` | `EQLowG`, `EQMidG`, `EQHighG` | `EQLow`, `EQMid`, `EQHigh` | "EQ Low", "EQ Mid", "EQ High" |
+
+The inverse is also true: blocks with purely continuous knobs (most drives, compressors,
+simple EQs) had correct API names in the original schema.
+
+### Missing parameters
+
+Complex blocks — particularly the vocal processing chain (`Auto-Tune`, `Vocal Harmony`) and
+synthesizer blocks (`DB-33`, `Hybrid`, `Electric`) — had undocumented parameters that only
+appear when reading live object-properties from the device. For example, `Auto-Tune` has a
+full vibrato/tremolo section (`VibTremOn`, `VibRate`, `VibDelay`, `VibDepth`, `TremDepth`)
+and `Tracking`, `Reference`, `FlexTune`, `Humanize` that are absent from the manual entirely.
+`Vocal Harmony` has `Mode1`–`Mode4` and five sub-parameters per voice (`Pitch`, `PitchAuto`,
+`PitchScale`, `PitchChroma`, `PitchFixed`) that were wholly undocumented.
+
+### Value encoding — confirmed correct
+
+Despite the naming issues, the **value encoding** described in the documentation is accurate:
+- Continuous (`number`) parameters: stored as **0–1 normalized floats** in the API
+- Discrete (`integer`) parameters: stored as **0-based integer indices** (not string enums)
+- Boolean parameters: `true` / `false` directly
+- The `_Synced` sentinel (`-1`) for time parameters when `Sync: true` is as documented
+
+The `min`/`max` ranges and `default` values in the schema are in normalized (0–1) space and
+are reliable for blocks whose param names are correct.
+
+### Reconciliation process (2026-03-20)
+
+All 97 rigs on the device were backed up and parsed to extract ground-truth parameter names,
+types, and labels for 106 unique block types. A probe script (`scripts/probe-blocks.ts`) then
+placed each of the remaining ~40 unrepresented primary block types on a scratch rig and read
+their `object-properties` response directly, extending coverage to 144 blocks. The schema was
+then reconciled against this log (`scripts/reconcile-schemas.py`), and each parameter entry
+now carries a `"verified": true/false` field.
+
+**Reading the `verified` field:**
+- `"verified": true` — param name and type confirmed against live device data
+- `"verified": false` — param is documented but has not been confirmed by live probing; treat with caution
+- `"schema_only": true` — param appeared in documentation but was **not present** on the device; do not use
+
+### Ongoing accumulation
+
+`docs/block-probe-log.json` is a living document. Each entry records a `values_seen` array for
+every integer (enum) parameter, tracking which option indices have been observed on real rigs.
+`rr rig backup` silently appends any newly-seen integer values to this array as a background
+side effect — no output, no failure modes. Over time, `values_seen` converges toward the full
+valid range for each enum, giving increasing confidence that the schema's `options` arrays are
+complete and correctly ordered. To re-run a full reconciliation pass after accumulating new
+data, run `python3 scripts/reconcile-schemas.py`.
+
 ## Rig Construction Workflow
 
 The correct approach for programmatic rig construction (e.g., from `rr rig generate`).

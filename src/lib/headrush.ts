@@ -83,7 +83,7 @@ export const ROUTING_NAMES: Record<number, string> = {
 };
 
 // 272-entry array; index = module type integer
-const MODULE_TYPE_NAMES: ReadonlyArray<string> = [
+export const MODULE_TYPE_NAMES: ReadonlyArray<string> = [
   'Empty Slot',           //   0
   'Amp',                  //   1
   'Amp 2',                //   2
@@ -737,6 +737,18 @@ export class HeadrushCoreClient {
     }
 
     return { id: saved?.id ?? '' };
+  }
+
+  /** Create a new blank unsaved rig on the device. */
+  async makeNewRig(): Promise<void> {
+    await this.ensureWebSocket();
+    await this.methodCall<boolean>('Evil/API/Rigs', 'makeNewRig', [-1]);
+  }
+
+  /** Place a block type in a chain slot (0-indexed). */
+  async setModuleType(slot: number, moduleType: number): Promise<void> {
+    await this.ensureWebSocket();
+    await this.methodCall<boolean>('Evil/Engine/Patch/Chain', 'setModuleTypeInternal', [slot, moduleType]);
   }
 
   /** Delete a rig from the device by ID. */

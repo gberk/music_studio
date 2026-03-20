@@ -92,6 +92,15 @@ Two files are saved to the vault for each rig:
 1. `Rigs/{RigName}.md` — the Obsidian note (see [Rig Note](#rig-note) in data-model.md). If the note already exists, its frontmatter is updated and the JSON overwritten; the note body is preserved.
 2. `Rigs/{RigName}.json` — the full rig data as a `RigDefinition` JSON object
 
+**Side effect — probe log accumulation:**
+
+After each rig is saved, `rr rig backup` silently merges any newly-observed integer parameter
+values into `docs/block-probe-log.json`. This is a background write with no stdout/stderr output
+and no effect on exit codes. The probe log tracks which enum option indices have been seen on
+real rigs; over time this confirms that the `options` arrays in `docs/headrush-block-schemas.json`
+are complete and correctly ordered. Values from backed-up rigs are treated as valid by definition
+since they come from the device. If the probe log does not exist, this step is silently skipped.
+
 ---
 
 ## `rr rig push <file>`
