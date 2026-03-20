@@ -48,9 +48,9 @@ discarded before loading.
 **Arguments:**
 - `<name|index>` — rig name (case-insensitive match) or 1-based index from `rr rig list`
 
-**stdout:** `Loaded: <name>`
+**stdout:** nothing
 
-**stderr:** nothing
+**stderr:** `Loaded: <name>`
 
 **Exit codes:**
 - 0 — success
@@ -69,14 +69,12 @@ device during export — the active rig will cycle through each exported rig in 
 **Arguments:**
 - `[name]` — optional rig name (case-insensitive match); if omitted, all rigs are backed up
 
-**stdout:** one summary line per rig on success:
-```
-  ✓ Mayer Clean → Rigs/Mayer Clean.md
-  ✓ 40-VOX-Ambient → Rigs/40-VOX-Ambient.md
-```
+**stdout:** nothing
 
-**stderr:** progress line per rig (`Exporting "<name>"...`), and per-rig error lines on failure:
+**stderr:** one summary line per rig on success, progress lines, and per-rig error lines on failure:
 ```
+Exporting "Mayer Clean"...
+  ✓ Mayer Clean → Rigs/Mayer Clean.md
   ✗ <name>: <error message>
 ```
 
@@ -105,9 +103,10 @@ saves the rig to the vault. This command always creates a new rig via `makeNewRi
 **Arguments:**
 - `<file>` — path to a `RigDefinition` JSON file
 
-**stdout:** `Pushed: <name> → Rigs/<name>.md (id: <id>)` on success
+**stdout:** nothing
 
 **stderr:**
+- On success: `Pushed: <name> → Rigs/<name>.md (id: <id>)`
 - On hard validation failure: one error per line, then exits 1
 - On warnings: each warning prefixed with `Warning:`, then push continues
 - On per-section device errors: `Warning: could not set params for block "<name>": <error>`
@@ -153,10 +152,11 @@ Deletes a rig from the device.
 **Options:**
 - `--yes` — skip confirmation prompt
 
-**stdout:** `Deleted: <name>` on success
+**stdout:** nothing
 
 **stderr:**
 - Without `--yes`: `Delete "<name>" from device? This cannot be undone. [y/N]`
+- On success: `Deleted: <name>`
 - On abort: `Aborted.`
 
 **Exit codes:**
@@ -182,10 +182,11 @@ Renames a rig on the device.
 **Options:**
 - `--yes` — skip confirmation prompt
 
-**stdout:** `Renamed: <name> → <new-name>` on success
+**stdout:** nothing
 
 **stderr:**
 - Without `--yes`: `Rename "<name>" to "<new-name>"? [y/N]`
+- On success: `Renamed: <name> → <new-name>`
 - On abort: `Aborted.`
 
 **Exit codes:**
