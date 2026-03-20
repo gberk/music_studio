@@ -316,7 +316,7 @@ included in `RigDefinition` and captured during `exportRig()`.
 
 | API slot | Bank | Physical position |
 |----------|------|-------------------|
-| SW1–SW5  | B bank | Hold any switch to access; B1=SW1, B2=SW2, B3=SW3, B4=SW4, B5=SW5 |
+| SW1–SW5  | B bank | B1=SW1, B2=SW2, B3=SW3, B4=SW4, B5=SW5 |
 | SW6–SW10 | A bank (default) | Active on power-on; A1=SW6, A2=SW7, A3=SW8, A4=SW9, A5=SW10 |
 
 A bank is active by default. This is the inverse of the API numbering — SW1 is not the first
