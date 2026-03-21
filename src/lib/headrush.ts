@@ -463,6 +463,10 @@ class MinimalWebSocket {
   }
 }
 
+// ─── Module-level constants ───────────────────────────────────────────────────
+
+const COMPUTED_BLOCK_PROPS = new Set(['Curve']);
+
 // ─── HeadrushCoreClient ───────────────────────────────────────────────────────
 
 export class HeadrushCoreClient {
@@ -587,7 +591,6 @@ export class HeadrushCoreClient {
     // Computed/read-only properties (e.g. Curve on Para EQ — a 400-point frequency-response
     // array the device generates for UI display) are excluded: they are not settable via the
     // API and change whenever the device recomputes them, causing false round-trip diffs.
-    const COMPUTED_BLOCK_PROPS = new Set(['Curve']);
     const blocks: Record<string, Record<string, unknown>> = {};
     for (const slot of slots) {
       const urlName = blockName2Url(slot.blockName);
@@ -743,6 +746,278 @@ export class HeadrushCoreClient {
   async makeNewRig(): Promise<void> {
     await this.ensureWebSocket();
     await this.methodCall<boolean>('Evil/API/Rigs', 'makeNewRig', [-1]);
+  }
+
+  /** Save the currently loaded rig in place (preserves ID and position). */
+  async saveRig(): Promise<void> {
+    await this.ensureWebSocket();
+    await this.methodCall<boolean>('Evil/API/Rigs', 'saveRig', []);
+  }
+
+  /** Apply a vault RigDefinition diff to the rig currently on the device and save in place. */
+  async updateRig(id: string, vaultDef: RigDefinition): Promise<void> {
+    await this.ensureWebSocket();
+
+    // 1. Load the rig and wait for device to settle
+    await this.loadRig(id);
+    await sleep(300);
+
+    // 2. Fetch all device subtrees in parallel
+    const [chainResp, rigResp, inputResp, inputVocalResp, outputResp, outputVocalResp, mixResp, fsResp] =
+      await Promise.all([
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Chain'),
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Rig'),
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Input'),
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Input_Vocal'),
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Output'),
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Output_Vocal'),
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Mix'),
+        this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/FootSwitch'),
+      ]);
+
+    const chainValue = chainResp['/Evil/Engine/Patch/Chain']?.value ?? {};
+
+    // 3. Parse device slots and fetch per-block properties
+    const deviceSlots: ChainSlot[] = [];
+    for (let n = 1; n <= 14; n++) {
+      const moduleType = chainValue[`ModuleType${n}`] as number | undefined;
+      if (moduleType && moduleType !== 0) {
+        const blockName = MODULE_TYPE_NAMES[moduleType] ?? `Unknown(${moduleType})`;
+        deviceSlots.push({
+          slot: n,
+          moduleType,
+          blockName,
+          effectType: (chainValue[`EffectType${n}`] as number) ?? 0,
+          on: (chainValue[`On${n}`] as boolean) ?? true,
+        });
+      }
+    }
+
+    const deviceBlocks: Record<string, Record<string, unknown>> = {};
+    for (const slot of deviceSlots) {
+      const urlName = blockName2Url(slot.blockName);
+      try {
+        const blockResp = await this.request<SubtreeResp>(
+          'GET', `subtree/Evil/Engine/Patch/${urlName}`,
+        );
+        const blockPath = `/Evil/Engine/Patch/${urlName}`;
+        const blockValue = blockResp[blockPath]?.value ?? {};
+        const filtered: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(blockValue)) {
+          if (!COMPUTED_BLOCK_PROPS.has(k)) filtered[k] = v;
+        }
+        deviceBlocks[slot.blockName] = filtered;
+      } catch (err) {
+        process.stderr.write(`Warning: could not read block "${slot.blockName}" from device: ${err}\n`);
+        deviceBlocks[slot.blockName] = {};
+      }
+    }
+
+    const failures: string[] = [];
+
+    // 4a. Chain slots: if layout differs, re-run full setModuleTypeInternal for all vault slots
+    const deviceSlotKey = deviceSlots.map((s) => `${s.slot}:${s.moduleType}`).join(',');
+    const vaultSlotKey = vaultDef.chain.slots.map((s) => `${s.slot}:${s.moduleType}`).join(',');
+    if (deviceSlotKey !== vaultSlotKey) {
+      process.stderr.write('chain: applying slot changes...\n');
+      for (const slot of vaultDef.chain.slots) {
+        try {
+          await this.methodCall<boolean>(
+            'Evil/Engine/Patch/Chain',
+            'setModuleTypeInternal',
+            [slot.slot - 1, slot.moduleType],
+          );
+        } catch (err) {
+          const msg = `could not set slot ${slot.slot} to moduleType ${slot.moduleType}: ${err}`;
+          process.stderr.write(`Warning: ${msg}\n`);
+          failures.push(msg);
+        }
+      }
+      await sleep(200);
+    }
+
+    // 4b. Chain properties: diff Routing, RigIsStereo, VoxIsStereo, Tails, DoubleSwitch
+    const chainChanges: Record<string, unknown> = {};
+    const chainMap: Array<[string, unknown]> = [
+      ['Routing', vaultDef.chain.routing],
+      ['RigIsStereo', vaultDef.chain.isStereo],
+      ['VoxIsStereo', vaultDef.chain.voxIsStereo],
+      ['Tails', vaultDef.chain.tails],
+      ...(vaultDef.chain.doubleSwitch !== undefined
+        ? [['DoubleSwitch', vaultDef.chain.doubleSwitch] as [string, unknown]]
+        : []),
+    ];
+    for (const [k, v] of chainMap) {
+      if (JSON.stringify(v) !== JSON.stringify(chainValue[k])) {
+        chainChanges[k] = v;
+      }
+    }
+    if (Object.keys(chainChanges).length > 0) {
+      process.stderr.write('chain: applying changes...\n');
+      try {
+        await this.request('PUT', 'object-properties/Evil/Engine/Patch/Chain', chainChanges);
+      } catch (err) {
+        const msg = `could not update chain properties: ${err}`;
+        process.stderr.write(`Warning: ${msg}\n`);
+        failures.push(msg);
+      }
+    }
+
+    // 4c. Blocks: diff vault vs device, PUT only changed blocks (skipping COMPUTED_BLOCK_PROPS)
+    for (const [blockName, vaultParams] of Object.entries(vaultDef.blocks)) {
+      const deviceParams = deviceBlocks[blockName] ?? {};
+      const blockChanges: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(vaultParams)) {
+        if (COMPUTED_BLOCK_PROPS.has(k)) continue;
+        if (JSON.stringify(v) !== JSON.stringify(deviceParams[k])) {
+          blockChanges[k] = v;
+        }
+      }
+      if (Object.keys(blockChanges).length > 0) {
+        process.stderr.write(`block ${blockName}: applying changes...\n`);
+        const urlName = blockName2Url(blockName);
+        try {
+          await this.request('PUT', `object-properties/Evil/Engine/Patch/${urlName}`, blockChanges);
+        } catch (err) {
+          const msg = `could not update block "${blockName}": ${err}`;
+          process.stderr.write(`Warning: ${msg}\n`);
+          failures.push(msg);
+        }
+      }
+    }
+
+    // 4d. Flat sections: rig, input, inputVocal, output, outputVocal, mix
+    const flatSections: Array<{
+      name: string;
+      vaultData: Record<string, unknown>;
+      deviceData: Record<string, unknown>;
+      urlPath: string;
+    }> = [
+      {
+        name: 'rig',
+        vaultData: vaultDef.rig,
+        deviceData: rigResp['/Evil/Engine/Patch/Rig']?.value ?? {},
+        urlPath: 'object-properties/Evil/Engine/Patch/Rig',
+      },
+      {
+        name: 'input',
+        vaultData: vaultDef.input,
+        deviceData: inputResp['/Evil/Engine/Patch/Input']?.value ?? {},
+        urlPath: 'object-properties/Evil/Engine/Patch/Input',
+      },
+      {
+        name: 'inputVocal',
+        vaultData: vaultDef.inputVocal,
+        deviceData: inputVocalResp['/Evil/Engine/Patch/Input_Vocal']?.value ?? {},
+        urlPath: 'object-properties/Evil/Engine/Patch/Input_Vocal',
+      },
+      {
+        name: 'output',
+        vaultData: vaultDef.output,
+        deviceData: outputResp['/Evil/Engine/Patch/Output']?.value ?? {},
+        urlPath: 'object-properties/Evil/Engine/Patch/Output',
+      },
+      {
+        name: 'outputVocal',
+        vaultData: vaultDef.outputVocal,
+        deviceData: outputVocalResp['/Evil/Engine/Patch/Output_Vocal']?.value ?? {},
+        urlPath: 'object-properties/Evil/Engine/Patch/Output_Vocal',
+      },
+      {
+        name: 'mix',
+        vaultData: vaultDef.mix,
+        deviceData: mixResp['/Evil/Engine/Patch/Mix']?.value ?? {},
+        urlPath: 'object-properties/Evil/Engine/Patch/Mix',
+      },
+    ];
+
+    for (const section of flatSections) {
+      const sectionChanges: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(section.vaultData)) {
+        if (JSON.stringify(v) !== JSON.stringify(section.deviceData[k])) {
+          sectionChanges[k] = v;
+        }
+      }
+      if (Object.keys(sectionChanges).length > 0) {
+        process.stderr.write(`${section.name}: applying changes...\n`);
+        try {
+          await this.request('PUT', section.urlPath, sectionChanges);
+        } catch (err) {
+          const msg = `could not update ${section.name}: ${err}`;
+          process.stderr.write(`Warning: ${msg}\n`);
+          failures.push(msg);
+        }
+      }
+    }
+
+    // 4e. Footswitch (3-step diff)
+    const deviceFs = filterFootswitch(fsResp['/Evil/Engine/FootSwitch']?.value ?? {});
+    const vaultFs = filterFootswitch(vaultDef.footswitch);
+
+    // Step 1: ModeNew\d+ changes
+    const fsModeChanges: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(vaultFs)) {
+      if (/^ModeNew\d+$/.test(k) && JSON.stringify(v) !== JSON.stringify(deviceFs[k])) {
+        fsModeChanges[k] = v;
+      }
+    }
+    if (Object.keys(fsModeChanges).length > 0) {
+      process.stderr.write('footswitch-mode: applying changes...\n');
+      try {
+        await this.request('PUT', 'object-properties/Evil/Engine/FootSwitch', fsModeChanges);
+      } catch (err) {
+        const msg = `could not update footswitch ModeNew props: ${err}`;
+        process.stderr.write(`Warning: ${msg}\n`);
+        failures.push(msg);
+      }
+    }
+
+    // Step 2: UserFootSwitchText\d+, FootSwitchColour\d+, and all other changed footswitch props
+    const fsTextColorOtherChanges: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(vaultFs)) {
+      if (/^ModeNew\d+$/.test(k)) continue;
+      if (/^Scene\d+_\d+_Mode$/.test(k)) continue;
+      if (JSON.stringify(v) !== JSON.stringify(deviceFs[k])) {
+        fsTextColorOtherChanges[k] = v;
+      }
+    }
+    if (Object.keys(fsTextColorOtherChanges).length > 0) {
+      process.stderr.write('footswitch: applying changes...\n');
+      try {
+        await this.request('PUT', 'object-properties/Evil/Engine/FootSwitch', fsTextColorOtherChanges);
+      } catch (err) {
+        const msg = `could not update footswitch text/color props: ${err}`;
+        process.stderr.write(`Warning: ${msg}\n`);
+        failures.push(msg);
+      }
+    }
+
+    // Step 3: Scene\d+_\d+_Mode changes
+    const fsSceneChanges: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(vaultFs)) {
+      if (/^Scene\d+_\d+_Mode$/.test(k) && JSON.stringify(v) !== JSON.stringify(deviceFs[k])) {
+        fsSceneChanges[k] = v;
+      }
+    }
+    if (Object.keys(fsSceneChanges).length > 0) {
+      process.stderr.write('footswitch-scene: applying changes...\n');
+      try {
+        await this.request('PUT', 'object-properties/Evil/Engine/FootSwitch', fsSceneChanges);
+      } catch (err) {
+        const msg = `could not update footswitch scene props: ${err}`;
+        process.stderr.write(`Warning: ${msg}\n`);
+        failures.push(msg);
+      }
+    }
+
+    // 5. Print failures summary if any
+    if (failures.length > 0) {
+      process.stderr.write(`updateRig completed with ${failures.length} failure(s).\n`);
+    }
+
+    // 6. Save the rig in place — let it throw if it fails
+    await this.saveRig();
+    await sleep(300);
   }
 
   /** Place a block type in a chain slot (0-indexed). */
@@ -1023,6 +1298,16 @@ export async function validateRigDefinition(rig: RigDefinition): Promise<Validat
 /** Convert block display name to URL path component: spaces → underscores. */
 export function blockName2Url(blockName: string): string {
   return blockName.replace(/ /g, '_');
+}
+
+/** Convert A-bank position (1–5) to footswitch slot number. A1=SW6, A2=SW7, ..., A5=SW10. */
+export function bankAtoSlot(position: number): number {
+  return position + 5;
+}
+
+/** Convert B-bank position (1–5) to footswitch slot number. B1=SW1, B2=SW2, ..., B5=SW5. */
+export function bankBtoSlot(position: number): number {
+  return position;
 }
 
 /**
