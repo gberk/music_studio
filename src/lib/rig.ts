@@ -165,7 +165,7 @@ export async function cmdRigLoad(nameOrIndex: string): Promise<void> {
       process.exit(1);
     });
     await client.loadRig(resolved.id);
-    process.stdout.write(`Loaded: ${resolved.name}\n`);
+    process.stderr.write(`Loaded: ${resolved.name}\n`);
   } finally {
     client.close();
   }
@@ -202,7 +202,7 @@ export async function cmdRigBackup(name?: string): Promise<void> {
         const { notePath } = await saveRigToVault(config.vaultPath, rigDef);
         void updateProbeLog(rigDef);
         const vaultRel = path.relative(config.vaultPath, notePath);
-        process.stdout.write(`  ✓ ${rig.name} → ${vaultRel}\n`);
+        process.stderr.write(`  ✓ ${rig.name} → ${vaultRel}\n`);
       } catch (err) {
         process.stderr.write(
           `  ✗ ${rig.name}: ${err instanceof Error ? err.message : err}\n`,
@@ -242,7 +242,7 @@ export async function cmdRigPush(filePath: string): Promise<void> {
     const { notePath } = await saveRigToVault(config.vaultPath, rigDef);
     const rigName = (rigDef.rig.PresetName as string | undefined) ?? 'Unknown Rig';
     const vaultRel = path.relative(config.vaultPath, notePath);
-    process.stdout.write(`Pushed: ${rigName} → ${vaultRel} (id: ${id})\n`);
+    process.stderr.write(`Pushed: ${rigName} → ${vaultRel} (id: ${id})\n`);
   } finally {
     client.close();
   }
@@ -268,7 +268,7 @@ export async function cmdRigDelete(nameOrIndex: string, yes: boolean): Promise<v
     }
 
     await client.deleteRig(resolved.id);
-    process.stdout.write(`Deleted: ${resolved.name}\n`);
+    process.stderr.write(`Deleted: ${resolved.name}\n`);
   } finally {
     client.close();
   }
@@ -338,7 +338,7 @@ export async function cmdRigRename(
       }
     }
 
-    process.stdout.write(`Renamed: ${resolved.name} → ${newName}\n`);
+    process.stderr.write(`Renamed: ${resolved.name} → ${newName}\n`);
   } finally {
     client.close();
   }
