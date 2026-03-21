@@ -26,6 +26,7 @@ import {
   cmdRigPush,
   cmdRigDelete,
   cmdRigRename,
+  cmdRigUpdate,
 } from './lib/rig.js';
 
 const program = new Command();
@@ -495,6 +496,16 @@ rig
   .option('--yes', 'Skip confirmation prompt')
   .action(async (name: string, newName: string, options: { yes?: boolean }) => {
     await cmdRigRename(name, newName, options.yes ?? false).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+rig
+  .command('update <name|index>')
+  .description('Apply vault backup diff to the rig on device and save in place')
+  .action(async (nameOrIndex: string) => {
+    await cmdRigUpdate(nameOrIndex).catch((err: Error) => {
       process.stderr.write(`Error: ${err.message}\n`);
       process.exit(1);
     });

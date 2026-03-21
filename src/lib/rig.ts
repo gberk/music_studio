@@ -274,6 +274,54 @@ export async function cmdRigDelete(nameOrIndex: string, yes: boolean): Promise<v
   }
 }
 
+/** rr rig update <name|index> — apply vault backup diff to the rig on device and save in place. */
+export async function cmdRigUpdate(nameOrIndex: string): Promise<void> {
+  const config = await loadConfig();
+  if (!config?.vaultPath) {
+    process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+    process.exit(1);
+  }
+
+  const client = await getClient();
+  try {
+    const resolved = await resolveRigByNameOrIndex(client, nameOrIndex).catch((err) => {
+      process.stderr.write(`${err instanceof Error ? err.message : err}\n`);
+      process.exit(1);
+    });
+
+    const jsonPath = path.join(config.vaultPath, 'Rigs', `${resolved.name}.json`);
+    if (!(await fs.pathExists(jsonPath))) {
+      process.stderr.write(
+        `Error: No vault backup found for "${resolved.name}". Run 'rr rig backup ${resolved.name}' first.\n`,
+      );
+      process.exit(1);
+    }
+
+    let vaultDef: RigDefinition;
+    try {
+      vaultDef = (await fs.readJSON(jsonPath)) as RigDefinition;
+    } catch {
+      process.stderr.write(`Error: Could not parse vault JSON from ${jsonPath}\n`);
+      process.exit(1);
+    }
+
+    try {
+      await client.updateRig(resolved.id, vaultDef);
+    } catch (err) {
+      process.stderr.write(`Error: ${err instanceof Error ? err.message : err}\n`);
+      process.exit(1);
+    }
+
+    // Re-export and overwrite vault backup
+    const rigDef = await client.exportRig(resolved.id);
+    await saveRigToVault(config.vaultPath, rigDef);
+
+    process.stdout.write(`Updated: ${resolved.name}\n`);
+  } finally {
+    client.close();
+  }
+}
+
 /** rr rig rename <name> <new-name> [--yes] — rename a rig on device and in vault. */
 export async function cmdRigRename(
   nameOrIndex: string,
