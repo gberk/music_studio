@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs-extra';
 import matter from 'gray-matter';
 import { loadConfig } from './config.js';
-import { HeadrushCoreClient, ROUTING_NAMES } from './headrush.js';
+import { HeadrushCoreClient, ROUTING_NAMES, expandDefaults } from './headrush.js';
 import type { RigDefinition } from './headrush.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -230,7 +230,15 @@ export async function cmdRigPush(filePath: string): Promise<void> {
 
   let rigDef: RigDefinition;
   try {
-    rigDef = (await fs.readJSON(absPath)) as RigDefinition;
+    const parsed = (await fs.readJSON(absPath)) as Record<string, unknown>;
+    // Detect partial definition by absence of the `footswitch` key.
+    // If partial, fill structural defaults before validation and push.
+    if (!('footswitch' in parsed)) {
+      process.stderr.write('Partial rig detected (no footswitch key) — expanding defaults.\n');
+      rigDef = expandDefaults(parsed as unknown as Parameters<typeof expandDefaults>[0]);
+    } else {
+      rigDef = parsed as unknown as RigDefinition;
+    }
   } catch {
     process.stderr.write(`Error: Could not parse JSON from ${absPath}\n`);
     process.exit(1);
