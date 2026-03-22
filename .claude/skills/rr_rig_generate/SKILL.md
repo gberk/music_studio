@@ -112,7 +112,7 @@ Produce a complete JSON object matching the `RigDefinition` schema:
 ### 6. Write and push
 
 1. Write the RigDefinition to a temp file: `/tmp/rr_generated_rig.json`
-2. Push it: `rr rig push --yes /tmp/rr_generated_rig.json`
+2. Push it: `rr rig push /tmp/rr_generated_rig.json`
 3. Clean up: `rm /tmp/rr_generated_rig.json`
 
 ### 7. Report
