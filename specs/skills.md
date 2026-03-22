@@ -25,21 +25,40 @@ combination. No structured arguments required.
 
 1. Reasons about the described tone: genre, reference artists, expected signal chain (drive
    pedals, amp type, cab, modulation, delay, reverb).
-2. Selects blocks from the documented block schemas. All chosen blocks must be from the 272
-   known types listed in `docs/block-schemas/index.md`. Block parameter values must use
-   display-unit values (Hz, dB, %, ms) within documented ranges.
-3. Constructs a complete `RigDefinition` JSON object. All required top-level fields must be
-   present: `chain`, `blocks`, `rig`, `input`, `output`, `footswitch`. Fields not directly
-   determined by the description (`input`, `output`, `footswitch`, `mix`, etc.) are populated
-   from defaults copied from a real vault rig of similar routing type.
-4. Writes the `RigDefinition` to a temp file and calls `rr rig push --yes <file>`.
-5. Reports the rig name, vault path, and any notable choices made (e.g. routing mode selected,
+2. Reads `docs/headrush/amp-models.md` to select the amp model and cab type by name. The file
+   lists all 53 amp models, 15 cab types, and 8 mic types with character descriptions and raw
+   `Type`/`CabType` integer values.
+3. Selects blocks from the documented block schemas. All chosen blocks must be from the 272
+   known types listed in `docs/block-schemas/index.md`. For each block, reads the block's
+   schema file to obtain parameter ranges and the `moduleType` integer (top-level field in
+   each schema file). Block parameter values are flat key/value pairs in normalized 0–1
+   device-internal units — not display-unit values (Hz, dB, ms) and not typed node wrappers.
+   The format in `Rigs/Wd4.json` is the canonical reference.
+4. Constructs a partial `RigDefinition` JSON object with `name`, `chain`, and `blocks` only.
+   Structural sections (`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`,
+   `footswitch`) are omitted — the CLI fills them via `expandDefaults`.
+5. Writes the partial definition to a temp file and calls `rr rig push --yes <file>`.
+6. Reports the rig name, vault path, and any notable choices made (e.g. routing mode selected,
    amp model used, why a particular delay type was chosen).
 
-**RigDefinition serialization conventions:**
+**Partial definition format:**
 
-The `RigDefinition` is the API serialization format. Its encoding differs from the Headrush
-native `.rig` file format:
+The agent produces a partial definition — not a full `RigDefinition`. The CLI expands it to a
+complete definition before pushing. The partial format:
+
+```json
+{
+  "name": "Rig Name",
+  "chain": {
+    "routing": 0,
+    "isStereo": true,
+    "slots": [...]
+  },
+  "blocks": { ... }
+}
+```
+
+Other conventions:
 
 - `routing` is an integer (0–9), not a name string:
 
@@ -52,26 +71,25 @@ native `.rig` file format:
 
   Defaults to `0` (S routing) unless the description explicitly calls for vocal or dual-path.
 
-- `meta.tempo` is a normalized 0–1 value, not BPM. Conversion: `(BPM - 30) / 210`. Defaults
-  to `0.429` (≈120 BPM) when no tempo is specified.
+- Block parameter values are flat key/value pairs with normalized 0–1 device-internal values.
+  Do not use display-unit values (Hz, dB, ms) or typed node wrappers (`{"type", "value"}`).
+  The format in `Rigs/Wd4.json` is the canonical reference; the block schema files document
+  display-unit ranges for human orientation only.
 
-- Block parameter values are typed nodes:
-  - Numeric: `{"type": 0, "value": <number>}`
-  - Boolean: `{"type": 1, "state": <boolean>}`
-  - Enum (string): `{"type": 4, "string": "<option>"}`
-  - File reference (IR, LoadedClone): `{"type": 8, "string": ""}` — always empty string in
-    the initial `RigDefinition`; the device resolves the file separately
-
-- `chain` entries include both `blockName` (string) and `moduleType` (integer from the module
-  type index in `docs/headrush-api.md`).
+- `chain` entries include both `blockName` (string) and `moduleType` (integer). Read
+  `moduleType` from the top-level `moduleType` field in the block's schema file. Do not read
+  `docs/headrush-api.md` for this value.
 
 **Constraints:**
 - Only block types listed in `docs/block-schemas/index.md` may be used.
-- Parameter values must be within documented ranges for each block.
-- The generated `RigDefinition` must pass `rr rig push` validation (all required fields
-  present; no unknown block names; no invalid enum values).
+- The generated partial definition must pass `rr rig push` validation after expansion (no
+  unknown block names; no invalid enum values).
 - Well-known block combinations are preferred over obscure ones unless the description
   specifically calls for them.
+- Vault rig examples (`Rigs/*.json`) may be read for reference when matching a specific
+  well-known tone — grep for a hashtag, read the matching file. These files are in the correct
+  normalized format. Do not read `docs/headrush/examples/` — those files use a different
+  serialization format and are not valid for push.
 
 **Error handling:**
 - If `rr rig push` exits 1 (validation failure), the skill reports the validation errors and
