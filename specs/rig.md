@@ -196,7 +196,7 @@ Full `RigDefinition` objects (those that include `footswitch`) are pushed as-is 
 - 1 — validation hard failure, device unreachable, file not found, or JSON parse failure
 
 **Validation — hard failures (print to stderr, exit 1):**
-- Required top-level fields missing: `chain`, `blocks` (for partial definitions); `chain`, `blocks`, `rig`, `input`, `output`, `footswitch` (for full definitions)
+- Required top-level fields missing
 - Slot numbers in `chain` outside 1–14 or not integers
 - Duplicate slot assignments in `chain`
 - Routing mode outside 0–9
