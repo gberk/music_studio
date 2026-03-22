@@ -119,66 +119,10 @@ calls `expandDefaults` before pushing. No flag is required — detection is by t
 `footswitch`. `expandDefaults` fills all structural sections with fixed defaults so the agent
 only needs to provide `name`, `chain`, and `blocks`.
 
-Defaults applied by `expandDefaults`:
+`expandDefaults` fills `rig`, `input`, `inputVocal`, `output`, `outputVocal`, and `mix` with
+fixed defaults. `rig.PresetName` is set from `partial.name`; all other values are sourced from
+the implementation. `footswitch` is not filled — the device initializes it on `makeNewRig`.
 
-```json
-"rig": {
-  "PresetName": "<from partial.name>",
-  "Tempo": 0.4280952215194702,
-  "TempoFromMaster": true,
-  "MIDIOut": "",
-  "ExtAmp": 0,
-  "RigCurPedalAB": false
-},
-"input": {
-  "InputGain": 0.8611111044883728,
-  "GateThresh": 0,
-  "GateRelease": 0.2994985282421112,
-  "FilterThreshold": 0,
-  "Lock": false,
-  "RigInput": false,
-  "PPTInGain": 0.5,
-  "PPTMono": false,
-  "PPTRange": 1,
-  "PPTTrigThresh": 0,
-  "PPTEndThresh": 0.5,
-  "PPTRetrigger": true,
-  "PresetName": ""
-},
-"inputVocal": {
-  "GateThresh": 0.5,
-  "GateRelease": 0.2994985282421112,
-  "FilterThreshold": 0,
-  "EQHigh": 0.5, "EQHighF": 0.21384866535663605,
-  "EQMid": 0.5,  "EQMidF": 0.07448714226484299,
-  "EQLow": 0.5,  "EQLowF": 0.389192670583725,
-  "HP": 0,
-  "LockVox": false,
-  "PresetName": ""
-},
-"output": {
-  "RigVolume": 0.47291669249534607,
-  "RigWidth": 1,
-  "ToAmpGain": 0.4624999761581421,
-  "PresetName": ""
-},
-"outputVocal": {
-  "RigVolume": 0.625,
-  "RigWidth": 1,
-  "PresetName": ""
-},
-"mix": {
-  "Para1Level": 0.75,
-  "Para1Pan": 0.5,
-  "Para2Level": 0.75,
-  "Para2Pan": 0.5,
-  "ParaDelay": 0.5,
-  "ParaXFade": 0.5,
-  "PresetName": ""
-}
-```
-
-`footswitch` is not filled by `expandDefaults` — the device initializes it on `makeNewRig`.
 Full `RigDefinition` objects (those that include `footswitch`) are pushed as-is without expansion.
 
 `rr rig backup` output is unchanged — it continues to export full `RigDefinition` objects.
