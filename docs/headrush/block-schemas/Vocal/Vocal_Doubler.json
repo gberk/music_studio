@@ -1,23 +1,146 @@
 {
+  "moduleType": 261,
   "Vocal_Doubler": {
-    "DoubVol": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
-    "In-Bus": {"type": "integer", "min": 0.0, "max": 2.0, "options": ["Both", "Main", "Alt"]},
-    "LeadVol": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
-    "On": {"type": "boolean", "default": true},
-    "Out-Bus": {"type": "integer", "min": 0.0, "max": 1.0, "options": ["Main", "Alt"]},
-    "PitchSpeed": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
-    "PitchVar": {"type": "number", "min": 0.0, "max": 250.0, "display_format": "%.0f Cents", "default": 0.5},
-    "PostGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
-    "PreGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
-    "SltEQF": {"type": "number", "min": 20.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 0.5},
-    "SltEQG": {"type": "number", "min": -18.0, "max": 18.0, "display_format": "%.1f dB", "default": 0.5},
-    "SltEQHP": {"type": "number", "min": 25.0, "max": 1000.0, "display_format": "%.0f Hz", "default": 0.0},
-    "SltEQLP": {"type": "number", "min": 1000.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 1.0},
-    "SltEQOn": {"type": "boolean", "default": false},
-    "SltEQQ": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.0},
-    "SltMix": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
-    "StereoSpread": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
-    "TimingVar": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
-    "VoiceNum": {"type": "integer", "min": 0.0, "max": 8.0, "options": ["1", "2", "4", "6", "8", "12", "16", "24", "32"]}
+    "DoubVol": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "LeadVol": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "Out-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 1,
+      "options": [
+        "Main",
+        "Alt"
+      ]
+    },
+    "PitchSpeed": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "PitchVar": {
+      "type": "number",
+      "min": 0,
+      "max": 250,
+      "display_format": "%.0f Cents",
+      "default": 0.5
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "StereoSpread": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "TimingVar": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "VoiceNum": {
+      "type": "integer",
+      "min": 0,
+      "max": 8,
+      "options": [
+        "1",
+        "2",
+        "4",
+        "6",
+        "8",
+        "12",
+        "16",
+        "24",
+        "32"
+      ]
+    }
   }
 }

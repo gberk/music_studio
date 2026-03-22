@@ -1,30 +1,193 @@
 {
+  "moduleType": 53,
   "Para_EQ": {
-    "Curve": {"type": "array", "readOnly": true},
-    "Freq1": {"type": "number", "min": 20.0, "max": 2000.0, "display_format": "%.1f Hz", "default": 0.04040404036641121},
-    "Freq2": {"type": "number", "min": 100.0, "max": 10000.0, "display_format": "%.1f Hz", "default": 0.04040404036641121},
-    "Freq3": {"type": "number", "min": 200.0, "max": 20000.0, "display_format": "%.1f Hz", "default": 0.09090909361839294},
-    "Freq4": {"type": "number", "min": 200.0, "max": 20000.0, "display_format": "%.1f Hz", "default": 0.24242424964904785},
-    "Gain1": {"type": "number", "min": -24.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.6666666865348816},
-    "Gain2": {"type": "number", "min": -18.0, "max": 18.0, "display_format": "%.1f dB", "default": 0.5},
-    "Gain3": {"type": "number", "min": -18.0, "max": 18.0, "display_format": "%.1f dB", "default": 0.5},
-    "Gain4": {"type": "number", "min": -24.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.6666666865348816},
-    "In-Bus": {"type": "integer", "min": 0.0, "max": 2.0, "options": ["Both", "Main", "Alt"]},
-    "On": {"type": "boolean", "default": true},
-    "PostGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
-    "PreGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
-    "Q1": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.22587697207927704},
-    "Q2": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.22587697207927704},
-    "Q3": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.22587697207927704},
-    "Q4": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.22587697207927704},
-    "SltEQF": {"type": "number", "min": 20.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 0.5},
-    "SltEQG": {"type": "number", "min": -18.0, "max": 18.0, "display_format": "%.1f dB", "default": 0.5},
-    "SltEQHP": {"type": "number", "min": 25.0, "max": 1000.0, "display_format": "%.0f Hz", "default": 0.0},
-    "SltEQLP": {"type": "number", "min": 1000.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 1.0},
-    "SltEQOn": {"type": "boolean", "default": false},
-    "SltEQQ": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.0},
-    "SltMix": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
-    "Type1": {"type": "integer", "min": 0.0, "max": 5.0, "options": ["Shelf","Peak","6dB","12dB","24dB","Notch"]},
-    "Type4": {"type": "integer", "min": 0.0, "max": 5.0, "options": ["Shelf","Peak","6dB","12dB","24dB","Notch"]}
+    "Curve": {
+      "type": "array",
+      "readOnly": true
+    },
+    "Freq1": {
+      "type": "number",
+      "min": 20,
+      "max": 2000,
+      "display_format": "%.1f Hz",
+      "default": 0.04040404036641121
+    },
+    "Freq2": {
+      "type": "number",
+      "min": 100,
+      "max": 10000,
+      "display_format": "%.1f Hz",
+      "default": 0.04040404036641121
+    },
+    "Freq3": {
+      "type": "number",
+      "min": 200,
+      "max": 20000,
+      "display_format": "%.1f Hz",
+      "default": 0.09090909361839294
+    },
+    "Freq4": {
+      "type": "number",
+      "min": 200,
+      "max": 20000,
+      "display_format": "%.1f Hz",
+      "default": 0.24242424964904785
+    },
+    "Gain1": {
+      "type": "number",
+      "min": -24,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.6666666865348816
+    },
+    "Gain2": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Gain3": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Gain4": {
+      "type": "number",
+      "min": -24,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.6666666865348816
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Q1": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0.22587697207927704
+    },
+    "Q2": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0.22587697207927704
+    },
+    "Q3": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0.22587697207927704
+    },
+    "Q4": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0.22587697207927704
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Type1": {
+      "type": "integer",
+      "min": 0,
+      "max": 5,
+      "options": [
+        "Shelf",
+        "Peak",
+        "6dB",
+        "12dB",
+        "24dB",
+        "Notch"
+      ]
+    },
+    "Type4": {
+      "type": "integer",
+      "min": 0,
+      "max": 5,
+      "options": [
+        "Shelf",
+        "Peak",
+        "6dB",
+        "12dB",
+        "24dB",
+        "Notch"
+      ]
+    }
   }
 }

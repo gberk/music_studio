@@ -9,7 +9,7 @@ allowed-tools:
 
 # Rig Generate
 
-The user has described a tone or rig. Your job is to translate that description into a complete, valid `RigDefinition` JSON and push it to the Headrush Core device.
+The user has described a tone or rig. Your job is to translate that description into a valid partial `RigDefinition` JSON and push it to the Headrush Core device.
 
 ## Workflow
 
@@ -25,65 +25,70 @@ Break the description into signal-chain components:
 
 Default to routing `0` (S — single guitar series path) unless the description explicitly calls for vocal or dual-path processing.
 
-### 2. Read block schemas
+### 2. Select amp/cab model (if using Amp or Cab block)
 
-Read `docs/headrush/block-schemas/index.md` for the full listing of available block types, grouped by category. For each block you plan to use, read the corresponding JSON schema file under `docs/headrush/block-schemas/{Category}/{BlockName}.json` to get:
+Read `docs/headrush/amp-models.md` first. It lists all 53 Amp models, 15 Cab types, and 8 Mic types with one-line character descriptions and their raw integer `Type`/`CabType` values. Use this to pick the right model before reading the block schema.
+
+### 3. Read block schemas
+
+For each block you plan to use, read its schema file at `docs/headrush/block-schemas/{Category}/{BlockName}.json`. This gives you:
+- `moduleType` — the integer needed for `chain.slots` (top-level field in the schema file)
 - Available parameters, their types, ranges, and units
-- Enum options and their string/integer values
 
-Only use blocks listed in the index. Unknown block types will fail validation.
+Only use blocks whose schema files exist. Block names and categories are listed in `docs/headrush/block-schemas/index.md`.
 
-### 3. Look up moduleType integers
+### 4. Build the partial RigDefinition
 
-Read `docs/headrush/headrush-api.md` and find the "Block Module Type Index" section. Each block type has an integer (0–271); the index position in the `MODULE_TYPE_NAMES` array is the `moduleType`. You need this integer for each block's `chain.slots` entry.
-
-### 4. Read vault rig examples
-
-Read one or more complete rig files from `~/Obsidian/Music_Studio/Rigs/*.json` that match the routing type you're using. These show the exact structure for `rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`, and `footswitch` — fields you must populate but which are not determined by the tone description. Copy reasonable defaults from a real vault rig of the same routing type.
-
-Also consult the annotated examples in `docs/headrush/examples/` if vault rigs are not available:
-- `docs/headrush/examples/headrush-rig-example.json` — Vocal routing (routing=5)
-- `docs/headrush/examples/headrush-rig-example-2.json` — SPS-1 routing (routing=1)
-- `docs/headrush/examples/headrush-rig-example-3.json` — S routing (routing=0)
-
-### 5. Build the RigDefinition
-
-Produce a complete JSON object matching the `RigDefinition` schema:
+Produce a JSON object with only `name`, `chain`, and `blocks`. The CLI fills all structural fields (`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`, `footswitch`) via `expandDefaults` when it detects the absence of `footswitch`.
 
 ```json
 {
+  "name": "Gravity JM",
   "chain": {
     "routing": 0,
-    "isStereo": false,
-    "voxIsStereo": false,
-    "tails": true,
+    "isStereo": true,
     "slots": [
-      { "slot": 1, "moduleType": 67, "blockName": "Gate", "effectType": 0, "on": true },
-      { "slot": 2, "moduleType": 1,  "blockName": "Amp",  "effectType": 0, "on": true }
+      { "slot": 1, "moduleType": 67, "blockName": "Gate",  "effectType": 0, "on": true },
+      { "slot": 2, "moduleType": 1,  "blockName": "Amp",   "effectType": 0, "on": true },
+      { "slot": 3, "moduleType": 7,  "blockName": "Cab",   "effectType": 0, "on": true },
+      { "slot": 4, "moduleType": 93, "blockName": "Chorus","effectType": 0, "on": true }
     ]
   },
   "blocks": {
     "Gate": {
-      "Threshold": {"type": 0, "value": -60},
-      "On": {"type": 1, "state": true}
+      "Threshold": 0.3,
+      "Release": 0.05,
+      "On": true
     },
     "Amp": {
-      "Model": {"type": 4, "string": "Fender Deluxe Reverb"},
-      "Gain": {"type": 0, "value": 4.0},
-      "On": {"type": 1, "state": true}
+      "Type": 12,
+      "Gain": 0.45,
+      "Bass": 0.5,
+      "Mid": 0.55,
+      "Treble": 0.6,
+      "Presence": 0.5,
+      "Volume": 0.65,
+      "On": true
+    },
+    "Cab": {
+      "CabType": 3,
+      "Mic": 0,
+      "MicDistance": 0.3,
+      "On": true
+    },
+    "Chorus": {
+      "Rate": 0.25,
+      "Depth": 0.4,
+      "Mix": 0.35,
+      "On": true
     }
-  },
-  "rig": { "PresetName": "My Rig Name", "Tempo": 0.429 },
-  "input": { ... },
-  "inputVocal": { ... },
-  "output": { ... },
-  "outputVocal": { ... },
-  "mix": { ... },
-  "footswitch": { ... }
+  }
 }
 ```
 
-#### RigDefinition field rules
+#### Field rules
+
+**`name`** — the preset name that will appear on the device.
 
 **`chain.routing`** — integer, not string:
 | Integer | Name     | Use for |
@@ -93,25 +98,25 @@ Produce a complete JSON object matching the `RigDefinition` schema:
 | 5       | Vocal    | Vocal or combined voice+guitar |
 | 9       | DualGuit | Guitar + vocal in parallel paths |
 
-**`chain.slots`** — `slot` is 1-indexed (1–14), `blockName` matches the display name in the module type index, `moduleType` is the integer from the index.
+**`chain.isStereo`** — set `true` for stereo rigs (most clean/modulation rigs), `false` for mono.
 
-**`rig.Tempo`** — normalized 0–1, **not BPM**. Convert: `normalized = (BPM - 30) / 210`. Default `0.429` (≈120 BPM).
+**`chain.slots`** — `slot` is 1-indexed (1–14). `moduleType` comes from the top-level `moduleType` field in the block's schema file. `blockName` is the display name matching the schema filename (underscores to spaces). Leave `effectType` as `0`.
 
-**`rig.PresetName`** — the name that will appear on the device.
+**Block parameter values** — flat key/value pairs. Values are normalized 0–1 device-internal units — **not** display-unit values (Hz, dB, ms) and **not** typed node wrappers (`{type, value}`). The schema files document display-unit ranges for human orientation (so you know what 0.5 means in context); do not use those values directly. The format in vault rig files (`~/Obsidian/Music_Studio/Rigs/*.json`) is the canonical reference.
 
-**Block parameter values** — typed nodes:
-- Numeric: `{"type": 0, "value": <number>}` — use display-unit values (Hz, dB, %, ms) matching the `display_format` in the block schema
-- Boolean: `{"type": 1, "state": <boolean>}` — use for On/Off and toggle params
-- Enum string: `{"type": 4, "string": "<option>"}` — use exact string from schema `options` list
-- File ref: `{"type": 8, "string": ""}` — always empty string for LoadedClone, IR, and cab IR paths
+**`moduleType`** — read from the `moduleType` field at the top of each block's schema file. Do not read `headrush-api.md` for this.
 
-**`effectType`** — do NOT guess. Leave as `0`; the device infers it from `moduleType` when `setModuleTypeInternal` runs during push.
+**Amp/cab selection** — use the `Type` integer from `amp-models.md` directly as the block param value (it is already a device-internal integer, not normalized).
 
-**`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`, `footswitch`** — copy from a real vault rig of the same routing type. Do not invent values for these fields.
+**Do not include** `footswitch`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`, or `rig` in the generated file. The CLI fills them via `expandDefaults`.
+
+### 5. Vault rig examples (optional)
+
+Use only when matching a specific well-known tone. Grep for a hashtag in `~/Obsidian/Music_Studio/Rigs/`, then read the matching `.json` to see how a real rig is structured. Vault rigs use the correct flat normalized format.
 
 ### 6. Write and push
 
-1. Write the RigDefinition to a temp file: `/tmp/rr_generated_rig.json`
+1. Write the partial RigDefinition to a temp file: `/tmp/rr_generated_rig.json`
 2. Push it: `rr rig push /tmp/rr_generated_rig.json`
 3. Clean up: `rm /tmp/rr_generated_rig.json`
 
@@ -121,13 +126,12 @@ Tell the user:
 - The rig name
 - The vault path where it was saved (reported by `rr rig push`)
 - The signal chain (block list in order)
-- Any notable choices or trade-offs (e.g., "used Tape Echo for the slapback since no dedicated slapback block exists")
+- Any notable choices or trade-offs
 
 ## Constraints
 
-- Only use blocks listed in `docs/headrush/block-schemas/index.md`
+- Only use blocks whose schema files exist under `docs/headrush/block-schemas/`
 - Only use parameter values within the documented ranges for each block
-- All required top-level fields (`chain`, `blocks`, `rig`, `input`, `output`, `footswitch`) must be present
+- `chain`, `blocks`, and `name` are the only required top-level fields
 - Prefer well-known, musically effective block combinations over obscure ones
 - Default to S routing (0) unless the description calls for vocal or dual-path
-- Default tempo to 0.429 (120 BPM) unless a specific tempo is requested

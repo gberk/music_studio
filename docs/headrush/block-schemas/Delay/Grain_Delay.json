@@ -1,34 +1,261 @@
 {
+  "moduleType": 193,
   "Grain_Delay": {
-    "Character": {"type": "integer", "min": 0.0, "max": 18.0, "options": ["Neutral","High-Cut 8k","High-Cut 4k","High-Cut 2k","High-Cut 1k","BP Wide","Low-Cut 125","Low-Cut 250","Low-Cut 500","BP 250","BP 500","BP 1k","BP 2k","BP 4k","Reso 250","Reso 500","Reso 1k","Reso 2k","Reso 4k"]},
-    "Delay": {"type": "number", "min": 10.0, "max": 2000.0, "display_format": "%.0f ms", "default": 0.4615384638309479},
-    "Delay_Synced": {"type": "integer", "min": 0.0, "max": 13.0, "options": ["1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","2/4","5/8","3/4","7/8","4/4"]},
-    "Direction": {"type": "integer", "min": 0.0, "max": 2.0, "options": ["Forwards", "Reverse", "Random"]},
-    "Feedback": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
-    "Freeze": {"type": "boolean", "default": false},
-    "In-Bus": {"type": "integer", "min": 0.0, "max": 2.0, "options": ["Both", "Main", "Alt"]},
-    "Length": {"type": "number", "min": 10.0, "max": 1000.0, "display_format": "%.1f ms", "default": 0.699999988079071},
-    "Mix": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.4000000059604645},
-    "On": {"type": "boolean", "default": true},
-    "Pitch": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.2f semi", "default": 0.5},
-    "PitchQuant": {"type": "integer", "min": 0.0, "max": 6.0, "options": ["Off","1 semi","2 semi","Major","Minor","Fifths","Oct"]},
-    "PostGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
-    "PreDelay": {"type": "number", "min": 0.0, "max": 2000.0, "display_format": "%.0f ms", "default": 0.0},
-    "PreDelay_Synced": {"type": "integer", "min": 0.0, "max": 14.0, "options": ["-","1/16","1/8T","1/16D","1/8","1/4T","1/8D","1/4","1/2T","1/4D","2/4","5/8","3/4","7/8","4/4"]},
-    "PreGain": {"type": "number", "min": -12.0, "max": 12.0, "display_format": "%.1f dB", "default": 0.5},
-    "RandomPitch": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.1f %", "default": 0.0},
-    "Rate": {"type": "number", "min": 2.0, "max": 100.0, "display_format": "%.1f hz", "default": 0.6000000238418579},
-    "SltEQF": {"type": "number", "min": 20.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 0.5},
-    "SltEQG": {"type": "number", "min": -18.0, "max": 18.0, "display_format": "%.1f dB", "default": 0.5},
-    "SltEQHP": {"type": "number", "min": 25.0, "max": 1000.0, "display_format": "%.0f Hz", "default": 0.0},
-    "SltEQLP": {"type": "number", "min": 1000.0, "max": 16000.0, "display_format": "%.0f Hz", "default": 1.0},
-    "SltEQOn": {"type": "boolean", "default": false},
-    "SltEQQ": {"type": "number", "min": 0.20000000298023224, "max": 10.0, "display_format": "%.1f", "default": 0.0},
-    "SltMix": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
-    "Smooth": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 0.5},
-    "Spray": {"type": "number", "min": 0.0, "max": 1000.0, "display_format": "%.1f ms", "default": 0.5},
-    "Spread": {"type": "number", "min": 0.0, "max": 100.0, "display_format": "%.0f %%", "default": 1.0},
-    "Sync": {"type": "boolean", "default": false},
-    "Tails": {"type": "boolean", "default": false}
+    "Character": {
+      "type": "integer",
+      "min": 0,
+      "max": 18,
+      "options": [
+        "Neutral",
+        "High-Cut 8k",
+        "High-Cut 4k",
+        "High-Cut 2k",
+        "High-Cut 1k",
+        "BP Wide",
+        "Low-Cut 125",
+        "Low-Cut 250",
+        "Low-Cut 500",
+        "BP 250",
+        "BP 500",
+        "BP 1k",
+        "BP 2k",
+        "BP 4k",
+        "Reso 250",
+        "Reso 500",
+        "Reso 1k",
+        "Reso 2k",
+        "Reso 4k"
+      ]
+    },
+    "Delay": {
+      "type": "number",
+      "min": 10,
+      "max": 2000,
+      "display_format": "%.0f ms",
+      "default": 0.4615384638309479
+    },
+    "Delay_Synced": {
+      "type": "integer",
+      "min": 0,
+      "max": 13,
+      "options": [
+        "1/16",
+        "1/8T",
+        "1/16D",
+        "1/8",
+        "1/4T",
+        "1/8D",
+        "1/4",
+        "1/2T",
+        "1/4D",
+        "2/4",
+        "5/8",
+        "3/4",
+        "7/8",
+        "4/4"
+      ]
+    },
+    "Direction": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Forwards",
+        "Reverse",
+        "Random"
+      ]
+    },
+    "Feedback": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Freeze": {
+      "type": "boolean",
+      "default": false
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "Length": {
+      "type": "number",
+      "min": 10,
+      "max": 1000,
+      "display_format": "%.1f ms",
+      "default": 0.699999988079071
+    },
+    "Mix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.4000000059604645
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "Pitch": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.2f semi",
+      "default": 0.5
+    },
+    "PitchQuant": {
+      "type": "integer",
+      "min": 0,
+      "max": 6,
+      "options": [
+        "Off",
+        "1 semi",
+        "2 semi",
+        "Major",
+        "Minor",
+        "Fifths",
+        "Oct"
+      ]
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreDelay": {
+      "type": "number",
+      "min": 0,
+      "max": 2000,
+      "display_format": "%.0f ms",
+      "default": 0
+    },
+    "PreDelay_Synced": {
+      "type": "integer",
+      "min": 0,
+      "max": 14,
+      "options": [
+        "-",
+        "1/16",
+        "1/8T",
+        "1/16D",
+        "1/8",
+        "1/4T",
+        "1/8D",
+        "1/4",
+        "1/2T",
+        "1/4D",
+        "2/4",
+        "5/8",
+        "3/4",
+        "7/8",
+        "4/4"
+      ]
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "RandomPitch": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.1f %",
+      "default": 0
+    },
+    "Rate": {
+      "type": "number",
+      "min": 2,
+      "max": 100,
+      "display_format": "%.1f hz",
+      "default": 0.6000000238418579
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Smooth": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Spray": {
+      "type": "number",
+      "min": 0,
+      "max": 1000,
+      "display_format": "%.1f ms",
+      "default": 0.5
+    },
+    "Spread": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Sync": {
+      "type": "boolean",
+      "default": false
+    },
+    "Tails": {
+      "type": "boolean",
+      "default": false
+    }
   }
 }

@@ -872,6 +872,108 @@ export class HeadrushCoreClient {
   }
 }
 
+// ─── expandDefaults ───────────────────────────────────────────────────────────
+
+/**
+ * Partial rig format produced by the agent: name + chain + blocks only.
+ * Detection: absence of the `footswitch` key.
+ */
+export interface PartialRigDefinition {
+  name: string;
+  chain: {
+    routing: number;
+    isStereo: boolean;
+    slots: ChainSlot[];
+    voxIsStereo?: boolean;
+    tails?: boolean;
+    doubleSwitch?: boolean;
+    lock?: boolean;
+    lockVox?: boolean;
+  };
+  blocks: RigDefinition['blocks'];
+}
+
+/**
+ * Fill structural defaults into a partial rig definition, producing a complete
+ * RigDefinition ready for pushRig / validateRigDefinition.
+ *
+ * Default values sourced from Wd4 (the most-practiced real-world rig in the
+ * vault), except `mix` which uses neutral symmetric defaults so it doesn't
+ * impose Wd4's parallel-routing levels on a fresh S-routing rig.
+ *
+ * footswitch is set to {} — makeNewRig initializes it on the device.
+ */
+export function expandDefaults(partial: PartialRigDefinition): RigDefinition {
+  const chain: RigDefinition['chain'] = {
+    voxIsStereo: false,
+    tails: false,
+    doubleSwitch: false,
+    lock: false,
+    lockVox: false,
+    ...partial.chain,
+  };
+
+  return {
+    chain,
+    blocks: partial.blocks,
+    rig: {
+      PresetName: partial.name,
+      Tempo: 0.4280952215194702,
+      TempoFromMaster: true,
+      MIDIOut: '',
+      ExtAmp: 0,
+      RigCurPedalAB: false,
+    },
+    input: {
+      InputGain: 0.8611111044883728,
+      GateThresh: 0,
+      GateRelease: 0.2994985282421112,
+      FilterThreshold: 0,
+      Lock: false,
+      RigInput: false,
+      PPTInGain: 0.5,
+      PPTMono: false,
+      PPTRange: 1,
+      PPTTrigThresh: 0,
+      PPTEndThresh: 0.5,
+      PPTRetrigger: true,
+      PresetName: '',
+    },
+    inputVocal: {
+      GateThresh: 0.5,
+      GateRelease: 0.2994985282421112,
+      FilterThreshold: 0,
+      EQHigh: 0.5, EQHighF: 0.21384866535663605,
+      EQMid: 0.5,  EQMidF: 0.07448714226484299,
+      EQLow: 0.5,  EQLowF: 0.389192670583725,
+      HP: 0,
+      LockVox: false,
+      PresetName: '',
+    },
+    output: {
+      RigVolume: 0.47291669249534607,
+      RigWidth: 1,
+      ToAmpGain: 0.4624999761581421,
+      PresetName: '',
+    },
+    outputVocal: {
+      RigVolume: 0.625,
+      RigWidth: 1,
+      PresetName: '',
+    },
+    mix: {
+      Para1Level: 0.75,
+      Para1Pan: 0.5,
+      Para2Level: 0.75,
+      Para2Pan: 0.5,
+      ParaDelay: 0.5,
+      ParaXFade: 0.5,
+      PresetName: '',
+    },
+    footswitch: {},
+  };
+}
+
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 export async function validateRigDefinition(rig: RigDefinition): Promise<ValidationResult> {
