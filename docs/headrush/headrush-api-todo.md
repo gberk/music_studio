@@ -20,16 +20,16 @@ For each: copy as cURL from DevTools Network tab. Also check the WS Messages tab
 
 Load a rig with each uncaptured routing type, then run:
 `GET /api/v1/subtree/Evil/Engine/Patch/Chain`
-Record which slots are occupied, their `EffectType`, and serialize all blocks. Save as `docs/examples/headrush-rig-example-N.json` and update the routing table in `headrush-api.md`.
+Record which slots are occupied, their `EffectType`, and serialize all blocks. Save as `docs/headrush/examples/headrush-rig-example-N.json` and update the routing table in `headrush-api.md`.
 
 | Value | Name       | Status |
 |-------|------------|--------|
-| 0     | S          | ✓ `docs/examples/headrush-rig-example-3.json` |
-| 1     | SPS-1      | ✓ `docs/examples/headrush-rig-example-2.json` |
+| 0     | S          | ✓ `docs/headrush/examples/headrush-rig-example-3.json` |
+| 1     | SPS-1      | ✓ `docs/headrush/examples/headrush-rig-example-2.json` |
 | 2     | SPS-2      | not captured |
 | 3     | SPS-3      | not captured |
 | 4     | PS-1       | not captured |
-| 5     | Vocal      | ✓ `docs/examples/headrush-rig-example.json` |
+| 5     | Vocal      | ✓ `docs/headrush/examples/headrush-rig-example.json` |
 | 6     | Dual       | not captured — priority (stereo/dual-amp) |
 | 7     | Dual Vox-4 | not captured |
 | 8     | Dual Vox-2 | not captured |
@@ -107,24 +107,24 @@ We captured `labels` (footswitch label strings) and `RigCurPedalAB` on `/Evil/En
 
 ## Block Schema File Organization
 
-**Status: 85/136 files created**, organized into `docs/block-schemas/{Category}/` with 13 categories. No index yet. Agent was cut off due to usage limits.
+**Status: 85/136 files created**, organized into `docs/headrush/block-schemas/{Category}/` with 13 categories. No index yet. Agent was cut off due to usage limits.
 
 Category file counts (as of last run): Drive: 22, Modulation: 16, Delay: 9, Filter: 7, Pitch: 6, EQ: 5, Dynamics: 5, Reverb: 4, Amp: 4, Utility: 3, Cab: 2, Vocal: 1, Clone: 1.
 
-- [ ] **Complete missing files** — read `docs/headrush-block-schemas.json`, find blocks without a corresponding `docs/block-schemas/{Category}/{Block_Name}.json`, create them. Do not overwrite existing files. Category assignments:
+- [ ] **Complete missing files** — read `docs/headrush/headrush-block-schemas.json`, find blocks without a corresponding `docs/headrush/block-schemas/{Category}/{Block_Name}.json`, create them. Do not overwrite existing files. Category assignments:
   - `Amp` — Amp, ReValver Amp; `Cab` — Cab, ReValver Cab, IR, IR (1024); `Clone` — Amp Clone, Pedal Clone, SuperClone
   - `Drive` — OD/dist/fuzz; `Dynamics` — comp/gate/noise; `EQ` — all EQ types; `Filter` — wah/filter
   - `Modulation` — chorus/flanger/phaser/trem/vibe/rotary; `Delay` — all delays; `Reverb` — all reverbs
   - `Pitch` — harmony/wham/octave/detune/drop/12-string; `Vocal` — Vocal Harmony, Auto-Tune, Vocal Doubler, Vocal Stutter, Vocal Distortion, Vocoder, De-Esser
   - `Utility` — Volume, FX-Loop, Kill Seq, Hold, Splicer, Panner, Auto Swell, Sustain, Feedback, DB-33, Electric, Hybrid, Ring Mod, Acoust Sim, Acoustic Pre, Treble Booster
-- [ ] **Create index** — `docs/block-schemas/index.md` with a table per category: block name, file link, one-line description, 2–4 key parameters. Section order: Amp, Cab, Clone, Drive, Dynamics, EQ, Filter, Modulation, Delay, Reverb, Pitch, Vocal, Utility.
+- [ ] **Create index** — `docs/headrush/block-schemas/index.md` with a table per category: block name, file link, one-line description, 2–4 key parameters. Section order: Amp, Cab, Clone, Drive, Dynamics, EQ, Filter, Modulation, Delay, Reverb, Pitch, Vocal, Utility.
 - [ ] **Update references** — once complete, update `headrush-api.md` and `feat_headrush_rig_client.md` to point to `block-schemas/` instead of `headrush-block-schemas.json`.
 
 ---
 
 ## Per-Type Parameter Mapping
 
-The block schemas in `docs/headrush-block-schemas.json` (and `docs/block-schemas/`) represent the **union** of all parameters across all model types within a block. The `Type` field on multi-model blocks (Amp, Cab, Drive, etc.) selects the model, and the device UI shows/hides parameters accordingly — but the schema doesn't capture which parameters belong to which type.
+The block schemas in `docs/headrush/headrush-block-schemas.json` (and `docs/headrush/block-schemas/`) represent the **union** of all parameters across all model types within a block. The `Type` field on multi-model blocks (Amp, Cab, Drive, etc.) selects the model, and the device UI shows/hides parameters accordingly — but the schema doesn't capture which parameters belong to which type.
 
 This matters for `rr_rig_generate`: to set musically correct parameter values, the skill needs to know which params are actually active for the selected amp/cab/drive type.
 
@@ -140,7 +140,7 @@ This matters for `rr_rig_generate`: to set musically correct parameter values, t
 4. Record the full property snapshot for that type
 5. After all types captured, discard changes (do not save the rig)
 
-**Output:** `docs/block-schemas/{Category}/{Block_Name}-type-params.json` — a map of type name → parameter snapshot:
+**Output:** `docs/headrush/block-schemas/{Category}/{Block_Name}-type-params.json` — a map of type name → parameter snapshot:
 ```json
 {
   "59 Tweed Deluxe": { "GainA": 0.5, "Bass": 0.5, "Treble": 0.5, ... },

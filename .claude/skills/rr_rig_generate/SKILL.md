@@ -27,7 +27,7 @@ Default to routing `0` (S — single guitar series path) unless the description 
 
 ### 2. Read block schemas
 
-Read `docs/block-schemas/index.md` for the full listing of available block types, grouped by category. For each block you plan to use, read the corresponding JSON schema file under `docs/block-schemas/{Category}/{BlockName}.json` to get:
+Read `docs/headrush/block-schemas/index.md` for the full listing of available block types, grouped by category. For each block you plan to use, read the corresponding JSON schema file under `docs/headrush/block-schemas/{Category}/{BlockName}.json` to get:
 - Available parameters, their types, ranges, and units
 - Enum options and their string/integer values
 
@@ -35,16 +35,16 @@ Only use blocks listed in the index. Unknown block types will fail validation.
 
 ### 3. Look up moduleType integers
 
-Read `docs/headrush-api.md` and find the "Block Module Type Index" section. Each block type has an integer (0–271); the index position in the `MODULE_TYPE_NAMES` array is the `moduleType`. You need this integer for each block's `chain.slots` entry.
+Read `docs/headrush/headrush-api.md` and find the "Block Module Type Index" section. Each block type has an integer (0–271); the index position in the `MODULE_TYPE_NAMES` array is the `moduleType`. You need this integer for each block's `chain.slots` entry.
 
 ### 4. Read vault rig examples
 
 Read one or more complete rig files from `~/Obsidian/Music_Studio/Rigs/*.json` that match the routing type you're using. These show the exact structure for `rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`, and `footswitch` — fields you must populate but which are not determined by the tone description. Copy reasonable defaults from a real vault rig of the same routing type.
 
-Also consult the annotated examples in `docs/examples/` if vault rigs are not available:
-- `docs/examples/headrush-rig-example.json` — Vocal routing (routing=5)
-- `docs/examples/headrush-rig-example-2.json` — SPS-1 routing (routing=1)
-- `docs/examples/headrush-rig-example-3.json` — S routing (routing=0)
+Also consult the annotated examples in `docs/headrush/examples/` if vault rigs are not available:
+- `docs/headrush/examples/headrush-rig-example.json` — Vocal routing (routing=5)
+- `docs/headrush/examples/headrush-rig-example-2.json` — SPS-1 routing (routing=1)
+- `docs/headrush/examples/headrush-rig-example-3.json` — S routing (routing=0)
 
 ### 5. Build the RigDefinition
 
@@ -125,7 +125,7 @@ Tell the user:
 
 ## Constraints
 
-- Only use blocks listed in `docs/block-schemas/index.md`
+- Only use blocks listed in `docs/headrush/block-schemas/index.md`
 - Only use parameter values within the documented ranges for each block
 - All required top-level fields (`chain`, `blocks`, `rig`, `input`, `output`, `footswitch`) must be present
 - Prefer well-known, musically effective block combinations over obscure ones

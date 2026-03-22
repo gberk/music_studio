@@ -373,7 +373,7 @@ let _blockSchemas: AllSchemas | null = null;
 
 async function getBlockSchemas(): Promise<AllSchemas> {
   if (_blockSchemas) return _blockSchemas;
-  const schemasPath = path.resolve(__dirname, '../../docs/headrush-block-schemas.json');
+  const schemasPath = path.resolve(__dirname, '../../docs/headrush/headrush-block-schemas.json');
   _blockSchemas = (await fs.readJSON(schemasPath)) as AllSchemas;
   return _blockSchemas;
 }
@@ -946,7 +946,7 @@ export async function validateRigDefinition(rig: RigDefinition): Promise<Validat
     if (!knownSchemaKeys.has(schemaKey)) {
       errors.push(
         `Error: Unknown block type "${blockName}". ` +
-        `Block names must be from the 136 known types in docs/headrush-block-schemas.json.`,
+        `Block names must be from the 136 known types in docs/headrush/headrush-block-schemas.json.`,
       );
       continue; // skip param validation for unknown blocks
     }
