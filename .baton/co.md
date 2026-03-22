@@ -1,79 +1,192 @@
 ---
-created: 2026-03-18
+created: 2026-03-22
 ---
 
-# Headrush Core — Rig Generate Skill
-
-## Prerequisites
-
-[[feat_headrush_rig_client]] must be merged before this CO is submitted. This skill depends on `rr rig push` being available as a CLI primitive.
+# Rig generation workflow refinements
 
 ## Problem
 
-There is no way to create a Headrush rig from a natural language description. Rig construction requires knowledge of block types, signal chain ordering, parameter ranges, routing modes, and the RigDefinition serialization format — information that lives in `docs/block-schemas/`, `docs/headrush-api.md`, and the vault's backed-up rigs, but is too detailed for a user to reason about manually. This is a good fit for an agent workflow: the user describes a tone, the agent handles the technical translation.
+The `rr_rig_generate` skill works but burns roughly 90% of its token budget on
+boilerplate data navigation rather than tone reasoning. Four concrete issues
+observed in the Gravity JM rig session (2026-03-22):
+
+**1. Agent must produce 560 fields of footswitch/scene boilerplate.**
+`rr rig push` currently requires a complete `RigDefinition` including all
+footswitch and `Scene{N}/State2Scene{N}` slot data — 10 scenes × 14 slots × 2
+states = 560 near-identical fields. The device initializes footswitch state
+correctly on its own via `makeNewRig`. The agent generated all 560 fields anyway,
+producing correct but redundant output at significant token cost.
+
+**2. Agent reads the full API doc to get `moduleType` integers.**
+`headrush-api.md` is too large to read in one call. The skill requires `moduleType`
+per block, so the agent grepped for the section header then read it as a paginated
+offset. These integers are stable per-block properties and should live in the block
+schema files, not in a separate document requiring a dedicated read.
+
+**3. No amp/cab model character reference exists.**
+Selecting an amp model requires reading `Amp.json` to scan 53 model name strings,
+then reasoning about which fits the description with no additional signal. A
+character reference with one line per model makes selection a single targeted read.
+
+**4. Annotated example files use the wrong serialization format.**
+`docs/headrush/examples/` contains rigs captured via the `serializeBlock` API,
+which returns a nested `{data: {BlockName: {childorder, children: {param: {type,
+value}}}}}` format with display-unit values. `rr rig push` consumes flat normalized
+0–1 device-internal values. The skill instructions described a third format. The
+annotated examples have caused format confusion in every rig generation session and
+provide no value that vault rigs don't provide in the correct format.
 
 ## Intended Behavior
 
-### Skill: `rr_rig_generate`
+### 1. `rr rig push` accepts a partial definition
 
-Create `.claude/skills/rr_rig_generate/SKILL.md` as a new project-scoped Claude skill. Its frontmatter should include a clear `description` (used by Claude to decide when to invoke it), `allowed-tools: [Bash, Read, Write]`, and any other standard skill metadata. The skill content describes the rig generation workflow below.
+When `rr rig push` receives a JSON file that lacks a `footswitch` key, the CLI
+calls `expandDefaults(partial)` before pushing. Detection is by absence of
+`footswitch` — no flag required.
 
-**Trigger:** User describes a desired tone or rig, e.g.:
-- "Give me a rig for Allman Brothers Blue Sky"
-- "I want a crunchy rock tone with slapback delay"
-- "Clean Fender-style amp with chorus and light reverb"
+`expandDefaults` fills all structural sections using these values, sourced from
+`Wd4.json` (the most practiced real-world rig in the vault) except where noted:
 
-**Workflow:**
+```json
+"rig": {
+  "PresetName": "<from partial.name>",
+  "Tempo": 0.4280952215194702,
+  "TempoFromMaster": true,
+  "MIDIOut": "",
+  "ExtAmp": 0,
+  "RigCurPedalAB": false
+},
+"input": {
+  "InputGain": 0.8611111044883728,
+  "GateThresh": 0,
+  "GateRelease": 0.2994985282421112,
+  "FilterThreshold": 0,
+  "Lock": false,
+  "RigInput": false,
+  "PPTInGain": 0.5,
+  "PPTMono": false,
+  "PPTRange": 1,
+  "PPTTrigThresh": 0,
+  "PPTEndThresh": 0.5,
+  "PPTRetrigger": true,
+  "PresetName": ""
+},
+"inputVocal": {
+  "GateThresh": 0.5,
+  "GateRelease": 0.2994985282421112,
+  "FilterThreshold": 0,
+  "EQHigh": 0.5, "EQHighF": 0.21384866535663605,
+  "EQMid": 0.5,  "EQMidF": 0.07448714226484299,
+  "EQLow": 0.5,  "EQLowF": 0.389192670583725,
+  "HP": 0,
+  "LockVox": false,
+  "PresetName": ""
+},
+"output": {
+  "RigVolume": 0.47291669249534607,
+  "RigWidth": 1,
+  "ToAmpGain": 0.4624999761581421,
+  "PresetName": ""
+},
+"outputVocal": {
+  "RigVolume": 0.625,
+  "RigWidth": 1,
+  "PresetName": ""
+},
+"mix": {
+  "Para1Level": 0.75,
+  "Para1Pan": 0.5,
+  "Para2Level": 0.75,
+  "Para2Pan": 0.5,
+  "ParaDelay": 0.5,
+  "ParaXFade": 0.5,
+  "PresetName": ""
+}
+```
 
-1. Reason about the described tone: genre, reference artists, expected signal chain (drive pedals, amp type, cab, modulation, delay, reverb)
-2. Read `docs/block-schemas/index.md` for the full block listing and per-block parameter schemas. Consult individual block JSON files under `docs/block-schemas/{Category}/` for parameter ranges, units, and enum options.
-3. Look up `moduleType` integers for each chosen block in the "Block Module Type Index" section of `docs/headrush-api.md`.
-4. Read one or more complete rig examples from `~/Obsidian/Music_Studio/Rigs/*.json` to understand the full `RigDefinition` structure — specifically the `rig`, `input`, `output`, `footswitch`, and `mix` fields that must be populated alongside `chain` and `blocks`.
-5. Produce a complete `RigDefinition` JSON object (see format below).
-6. Write the JSON to a temp file and call `rr rig push --yes <file>`.
-7. Report the rig name, vault path, and any notable choices made.
+Note: `mix` uses neutral symmetric defaults rather than Wd4's values — Wd4's
+Para1/2 levels are dialed in for that rig's specific parallel routing and would
+be wrong for a fresh S-routing rig.
 
-### RigDefinition format
+`footswitch` is omitted entirely. The device initializes it on `makeNewRig`.
 
-The `RigDefinition` is the **API serialization format**, not the native `.rig` file format. Key differences (documented fully in `docs/headrush-api.md` under "Key differences from RigDefinition"):
+The agent partial payload format becomes:
 
-- `routing` is an **integer** (0–9), not a string name. Use the routing name map:
+```json
+{
+  "name": "Gravity JM",
+  "chain": {
+    "routing": 0,
+    "isStereo": true,
+    "slots": [...]
+  },
+  "blocks": { ... }
+}
+```
 
-  | Integer | Name      | Use for |
-  |---------|-----------|---------|
-  | 0       | S         | Single guitar signal path (most common) |
-  | 5       | Vocal     | Vocal-only or combined voice/guitar with vocal chain |
-  | 9       | DualGuit  | Guitar + vocal in parallel paths |
-  | 1       | SPS-1     | Series-parallel split, guitar-only |
+`rr rig backup` output is unchanged — it continues to export full `RigDefinition`
+objects as today.
 
-  Default to `0` (S routing) unless the description explicitly calls for vocal or dual-path.
+### 2. Embed `moduleType` in each block schema file
 
-- `meta.tempo` is a **normalized 0–1 value**, not BPM. Convert: `normalized = (BPM - 30) / 210`. Default to `0.429` (≈120 BPM) if no tempo is specified.
-- Block parameters use **display-unit values** (Hz, dB, %, ms), not normalized values. Match the `display_format` in the block schema.
-- Block parameter values are typed nodes: `{"type": 0, "value": number}` for numeric, `{"type": 1, "state": boolean}` for boolean, `{"type": 4, "string": "..."}` for enum, `{"type": 8, "string": ""}` for file refs (LoadedClone, IR — always empty in the initial RigDefinition; set separately).
+Add a top-level `moduleType` integer field to each of the 136 block schema `.json`
+files under `docs/headrush/block-schemas/`. Example:
 
-The `chain` array entries require both `blockName` (string) and `moduleType` (integer from the module type index). The `effectType` field is inferred automatically by the device when `setModuleTypeInternal` is called during push — do not guess it manually.
+```json
+{
+  "moduleType": 67,
+  "Gate": {
+    "Threshold": { "type": "number", "min": -120.0, "max": 0.0, ... },
+    ...
+  }
+}
+```
 
-For all fields not directly determined by the user's description (`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`, `footswitch`), copy reasonable defaults from a real vault rig of similar routing type.
+The agent reads the block schema and gets both parameters and `moduleType` in one
+call. The API doc read for the module type index is eliminated.
 
-**Constraints:**
-- Must only use block types listed in `docs/block-schemas/index.md`
-- Must only use parameter values within the documented ranges for each block
-- Must produce a complete, valid `RigDefinition` — all required top-level fields present; validated by `rr rig push` before sending to device
-- Should prefer well-known block combinations over obscure ones unless the description calls for it
+### 3. Add amp and cab character reference
 
-### Skill file location
+`docs/headrush/amp-models.md` has been created and is ready for the agent to use.
+It covers all 53 Amp models, all 15 Cab types, and all 8 Mic types, each with
+real-world reference and a one-line character description. Source: Roby Rocks
+"Headrush Models List" FW 4.0.0 (19.11.2024), cross-referenced against `Amp.json`
+and `Cab.json`. `Type` and `CabType` values are the raw integers from those schema
+files (not normalized).
 
-`.claude/skills/rr_rig_generate/SKILL.md` — project-scoped. Claude automatically surfaces this skill's description alongside all other project skills; no changes to `.claude/skills/riffraft/SKILL.md` are needed.
+No further action required for this item — the file exists at the correct path.
 
-### Housekeeping
+### 4. Delete annotated examples; annotate vault rigs
 
-Move `docs/headrush-rig-example.json`, `docs/headrush-rig-example-2.json`, `docs/headrush-rig-example-3.json`, `docs/Wd4.rig`, and `docs/29-GTR-Metal Triple.rig` into `docs/examples/`. Update all references to these files in `docs/headrush-api.md` and `docs/headrush-api-todo.md`. Also add `docs/headrush-rig-example-3.json` to the "Complete rig examples" list in `headrush-api.md` (currently only lists examples 1 and 2).
+Delete `docs/headrush/examples/` entirely — all three files. They use the
+`serializeBlock` wire format and have caused format confusion in every session.
+
+### 5. Update skill instructions
+
+Replace relevant sections of rr_rig_generate `SKILL.md` with:
+
+**Block parameter format:** Flat key/value pairs. Values are normalized 0–1
+device-internal units — not display-unit values (Hz, dB, ms), not typed node
+wrappers (`{type, value}`). The format in `Rigs/Wd4.json` is the canonical
+reference. The schema files document display-unit ranges for human orientation;
+do not use those values directly.
+
+**`moduleType`:** Read from the `moduleType` field at the top of each block's
+schema file. Do not read `headrush-api.md` for this.
+
+**Amp/cab selection:** Read `amp-models.md` first to identify the right model by
+name and index, then read the block schema for parameter ranges.
+
+**Structural defaults:** Omit `footswitch`, `input`, `inputVocal`, `output`,
+`outputVocal`, `mix`, and `rig` (except `name`) from the generated file. The CLI
+fills them via `expandDefaults`.
+
+**Vault rig examples:** Optional. Use only when matching a specific well-known
+tone — grep for a hashtag, read the matching `.json`.
 
 ## Out of Scope
 
-- Editing an existing rig by description (a separate CO)
-- Batch generation or variations (a separate CO)
-- Auto-loading the generated rig into a song's `preferred_rig` (a separate CO)
-- Preferring cataloged custom clones/IRs over built-in blocks — handled by [[feat_headrush_clone_catalog]], which extends this workflow once merged
-- Converting between `RigDefinition` JSON and native `.rig` file format — handled by [[feat_headrush_rig_convert]]
+- Custom footswitch assignments or scene management (future CO)
+- ReValver amp character reference (can follow in a subsequent pass)
+- Changes to `rr rig backup` output format
+- Automated hashtag search tooling
