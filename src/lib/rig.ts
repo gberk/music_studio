@@ -10,7 +10,7 @@ import type { RigDefinition } from './headrush.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PROBE_LOG_PATH = path.join(__dirname, '../../docs/block-probe-log.json');
+const PROBE_LOG_PATH = path.join(__dirname, '../../docs/headrush/block-probe-log.json');
 
 // ─── Probe log ─────────────────────────────────────────────────────────────────
 
