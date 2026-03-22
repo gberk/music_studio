@@ -642,7 +642,7 @@ chain.
 - `type: 1` — boolean (`state` field: `true`/`false`)
 - `type: 4` — enum string (`string` field). Must be one of the `options` values from the schema.
 
-A complete rig document is in `docs/headrush-rig-example.json`. All 136 primary block type
+A complete rig document is in `docs/examples/headrush-rig-example.json`. All 136 primary block type
 schemas (with parameter ranges, units, and enum options) are in `docs/headrush-block-schemas.json`.
 
 ## Block Schema Accuracy
@@ -791,8 +791,9 @@ Use `PUT /api/v1/object-properties/Evil/Engine/Patch/{BlockObjectName}` with
 (Use whatever absolute path the device reports for the USB mount — see Clone and IR Blocks section.)
 
 Complete rig examples with file references:
-- `docs/headrush-rig-example.json` — vocal/ambient rig ("40-VOX-Ambient"), Vocal routing
-- `docs/headrush-rig-example-2.json` — guitar rig ("Wd4"), SPS-1 routing, SuperClone + IR
+- `docs/examples/headrush-rig-example.json` — vocal/ambient rig ("40-VOX-Ambient"), Vocal routing
+- `docs/examples/headrush-rig-example-2.json` — guitar rig ("Wd4"), SPS-1 routing, SuperClone + IR
+- `docs/examples/headrush-rig-example-3.json` — guitar rig, S routing (routing=0), single series path
 
 ---
 
@@ -802,7 +803,7 @@ The Headrush Core can export and import rigs directly via USB storage as `.rig` 
 JSON files with a specific envelope and internal structure. This provides an alternative to the
 HTTP write API for rig deployment: generate a `.rig` file, copy to USB, load from the device.
 
-Confirmed by comparing `docs/Wd4.rig` (device USB export) against `docs/headrush-rig-example-2.json`
+Confirmed by comparing `docs/examples/Wd4.rig` (device USB export) against `docs/examples/headrush-rig-example-2.json`
 (API-captured version of the same rig).
 
 ### Outer envelope
@@ -952,12 +953,12 @@ At 460 properties and ~38KB, FootSwitch dominates the file size. It stores:
 
    | Value | Name      | Status |
    |-------|-----------|--------|
-   | 0     | S         | ✓ captured (`headrush-rig-example-3.json`) — all blocks in single series path, gaps in slot numbering are just empty slots |
-   | 1     | SPS-1     | ✓ captured (`headrush-rig-example-2.json`) |
+   | 0     | S         | ✓ captured (`docs/examples/headrush-rig-example-3.json`) — all blocks in single series path, gaps in slot numbering are just empty slots |
+   | 1     | SPS-1     | ✓ captured (`docs/examples/headrush-rig-example-2.json`) |
    | 2     | SPS-2     | not captured |
    | 3     | SPS-3     | not captured |
    | 4     | PS-1      | not captured |
-   | 5     | Vocal     | ✓ captured (`headrush-rig-example.json`) |
+   | 5     | Vocal     | ✓ captured (`docs/examples/headrush-rig-example.json`) |
    | 6     | Dual      | not captured — priority: useful for stereo/dual-amp rigs |
    | 7     | Dual Vox-4| not captured |
    | 8     | Dual Vox-2| not captured |
@@ -965,7 +966,7 @@ At 460 properties and ~38KB, FootSwitch dominates the file size. It stores:
 
    For each uncaptured routing: load a rig using it, then run
    `GET /api/v1/subtree/Evil/Engine/Patch/Chain` and record which `ModuleType{N}` slots are
-   occupied and what their `EffectType{N}` values are. Add a rig example JSON to `docs/`.
+   occupied and what their `EffectType{N}` values are. Add a rig example JSON to `docs/examples/`.
 
 2. **Pedal Clone file extension** — SuperClone uses `.sc`, Amp Clone uses `.ac`. Pedal Clone
    extension not yet confirmed. Load a rig with a Pedal Clone from USB to capture the
