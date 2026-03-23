@@ -5,7 +5,7 @@ import fs from 'fs-extra';
 import matter from 'gray-matter';
 import { loadConfig } from './config.js';
 import { HeadrushCoreClient, ROUTING_NAMES, expandDefaults } from './headrush.js';
-import type { RigDefinition } from './headrush.js';
+import type { RigDefinition, ChainSlot } from './headrush.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -328,6 +328,350 @@ export async function cmdRigUpdate(nameOrIndex: string): Promise<void> {
   } finally {
     client.close();
   }
+}
+
+// ─── Footswitch helpers ───────────────────────────────────────────────────────
+
+/**
+ * Parse a switch address string (e.g. "a1", "B3") into an API slot number (1–10).
+ * A bank: a1=slot 6, a2=7, ..., a5=10.
+ * B bank: b1=slot 1, b2=2, ..., b5=5.
+ * Returns null if the address is invalid.
+ */
+function parseSwitchAddress(addr: string): number | null {
+  const match = /^([ab])([1-5])$/i.exec(addr.trim());
+  if (!match) return null;
+  const bank = match[1].toLowerCase();
+  const pos = parseInt(match[2], 10);
+  return bank === 'a' ? pos + 5 : pos;
+}
+
+/** Convert API slot number (1–10) back to switch address string ("a1"–"b5"). */
+function switchAddrFromSlot(slot: number): string {
+  return slot >= 6 ? `a${slot - 5}` : `b${slot}`;
+}
+
+/**
+ * Return true if this block should be excluded from --auto footswitch assignment.
+ * Excluded categories: Amp (effectType 2), Cab (effectType 3),
+ * Clone (moduleType 13–18: Amp Clone, Pedal Clone, SuperClone).
+ */
+function isExcludedFromAuto(slot: ChainSlot): boolean {
+  return slot.effectType === 2 || slot.effectType === 3 ||
+    (slot.moduleType >= 13 && slot.moduleType <= 18);
+}
+
+/** Return the block name assigned to a footswitch slot, or null if unassigned. */
+function getAssignedModule(fs: Record<string, unknown>, slot: number): string | null {
+  const module = fs[`Module${slot}`];
+  return (typeof module === 'string' && module !== 'Unassigned' && module !== '')
+    ? module
+    : null;
+}
+
+/**
+ * Resolve target rig for footswitch commands.
+ * If nameOrIndex is provided: resolve by name/index and load.
+ * If omitted: return the currently active rig without reloading.
+ */
+async function resolveFootswitchRig(
+  client: HeadrushCoreClient,
+  nameOrIndex?: string,
+): Promise<{ id: string; name: string }> {
+  if (nameOrIndex) {
+    const resolved = await resolveRigByNameOrIndex(client, nameOrIndex).catch((err) => {
+      process.stderr.write(`${err instanceof Error ? err.message : err}\n`);
+      process.exit(1);
+    });
+    await client.loadRig(resolved.id);
+    return resolved;
+  }
+  const active = await client.getActiveRig();
+  if (!active) {
+    process.stderr.write('Error: No rig is currently active on the device.\n');
+    process.exit(1);
+  }
+  return active;
+}
+
+// Fixed priority order for --auto: a1, a2, a3, b1, b2, b3, a4, a5, b4, b5
+const AUTO_PRIORITY_SLOTS = [6, 7, 8, 1, 2, 3, 9, 10, 4, 5];
+
+// ─── Footswitch commands ──────────────────────────────────────────────────────
+
+/** rr rig footswitch show [--rig <name|index>] */
+export async function cmdRigFootswitchShow(opts: { rig?: string }): Promise<void> {
+  const client = await getClient();
+  try {
+    const resolved = await resolveFootswitchRig(client, opts.rig);
+    const [fs, slots] = await Promise.all([
+      client.readFootswitch(),
+      client.readChainSlots(),
+    ]);
+
+    // Build set of assigned block names (case-sensitive, as stored on device)
+    const assignedBlocks = new Set<string>();
+    for (let n = 1; n <= 10; n++) {
+      const mod = getAssignedModule(fs, n);
+      if (mod) assignedBlocks.add(mod);
+    }
+
+    // Print switch table: a1..a5, b1..b5
+    const switchOrder = [
+      { addr: 'a1', slot: 6 }, { addr: 'a2', slot: 7 }, { addr: 'a3', slot: 8 },
+      { addr: 'a4', slot: 9 }, { addr: 'a5', slot: 10 },
+      { addr: 'b1', slot: 1 }, { addr: 'b2', slot: 2 }, { addr: 'b3', slot: 3 },
+      { addr: 'b4', slot: 4 }, { addr: 'b5', slot: 5 },
+    ];
+
+    const modeLabel: Record<number, string> = { 0: 'toggle', 1: 'hold', 2: 'scene' };
+
+    for (const { addr, slot } of switchOrder) {
+      const mod = getAssignedModule(fs, slot);
+      if (mod) {
+        const mode = (fs[`ModeNew${slot}`] as number) ?? 0;
+        const label = modeLabel[mode] ?? 'toggle';
+        process.stdout.write(`${addr.padEnd(3)} ${mod.padEnd(14)} [${label}]\n`);
+      } else {
+        process.stdout.write(`${addr.padEnd(3)} —\n`);
+      }
+    }
+
+    // Print unassigned blocks
+    const unassigned = slots
+      .filter((s) => !assignedBlocks.has(s.blockName))
+      .map((s) => s.blockName);
+    process.stdout.write(`\nUnassigned blocks: ${unassigned.length > 0 ? unassigned.join(', ') : '(none)'}\n`);
+
+    void resolved; // used above for side effect (loadRig)
+  } finally {
+    client.close();
+  }
+}
+
+/** rr rig footswitch assign <switch> <block> [--rig] [--label] [--yes] */
+export async function cmdRigFootswitchAssign(
+  switchAddr: string,
+  blockArg: string,
+  opts: { rig?: string; label?: string; yes?: boolean },
+): Promise<void> {
+  const config = await loadConfig();
+  if (!config?.vaultPath) {
+    process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+    process.exit(1);
+  }
+
+  const slot = parseSwitchAddress(switchAddr);
+  if (slot === null) {
+    process.stderr.write(`Error: Invalid switch address "${switchAddr}". Use a1–a5 or b1–b5.\n`);
+    process.exit(1);
+  }
+
+  const client = await getClient();
+  try {
+    const resolved = await resolveFootswitchRig(client, opts.rig);
+
+    // Find the block in the rig's chain (case-insensitive)
+    const chainSlots = await client.readChainSlots();
+    const lower = blockArg.toLowerCase();
+    const matched = chainSlots.find((s) => s.blockName.toLowerCase() === lower);
+    if (!matched) {
+      process.stderr.write(`Error: No block named "${blockArg}" in rig "${resolved.name}".\n`);
+      process.exit(1);
+    }
+    const blockName = matched.blockName;
+
+    // Check if switch is already occupied
+    const fsState = await client.readFootswitch();
+    const existing = getAssignedModule(fsState, slot);
+    if (existing && !opts.yes) {
+      const ok = await confirmPrompt(
+        `Switch ${switchAddr} is already assigned to "${existing}". Overwrite? [y/N]`,
+      );
+      if (!ok) {
+        process.stderr.write('Aborted.\n');
+        return;
+      }
+    }
+
+    const label = opts.label ?? blockName;
+
+    // Step 1: set mode to Toggle (0)
+    await client.putFootswitchProperties({ [`ModeNew${slot}`]: 0 });
+    // Step 2: assign block, operation, label
+    await client.putFootswitchProperties({
+      [`Module${slot}`]: blockName,
+      [`Operation${slot}`]: 'On',
+      [`UserFootSwitchText${slot}`]: label,
+    });
+
+    // Persist and update vault
+    await client.saveRig();
+    const rigDef = await client.exportRig(resolved.id);
+    await saveRigToVault(config.vaultPath, rigDef);
+
+    process.stderr.write(`Assigned ${switchAddr} → ${blockName} (${resolved.name})\n`);
+  } finally {
+    client.close();
+  }
+}
+
+/** rr rig footswitch assign --auto [--force] [--rig] [--yes] */
+export async function cmdRigFootswitchAssignAuto(opts: {
+  rig?: string;
+  force?: boolean;
+  yes?: boolean;
+}): Promise<void> {
+  const config = await loadConfig();
+  if (!config?.vaultPath) {
+    process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+    process.exit(1);
+  }
+
+  const client = await getClient();
+  try {
+    const resolved = await resolveFootswitchRig(client, opts.rig);
+
+    const [chainSlots, fsState] = await Promise.all([
+      client.readChainSlots(),
+      client.readFootswitch(),
+    ]);
+
+    // If --force, prompt and clear all existing assignments
+    if (opts.force) {
+      if (!opts.yes) {
+        const ok = await confirmPrompt(
+          `Clear all footswitch assignments on "${resolved.name}" and reassign? [y/N]`,
+        );
+        if (!ok) {
+          process.stderr.write('Aborted.\n');
+          return;
+        }
+      }
+      // Clear all 10 switches
+      const clearStep1: Record<string, unknown> = {};
+      const clearStep2: Record<string, unknown> = {};
+      for (let n = 1; n <= 10; n++) {
+        clearStep1[`ModeNew${n}`] = 0;
+        clearStep2[`Module${n}`] = 'Unassigned';
+        clearStep2[`UserFootSwitchText${n}`] = '';
+      }
+      await client.putFootswitchProperties(clearStep1);
+      await client.putFootswitchProperties(clearStep2);
+      // Reset local state
+      for (let n = 1; n <= 10; n++) {
+        delete fsState[`Module${n}`];
+      }
+    }
+
+    // Assignable blocks: non-excluded, in chain slot order
+    const assignable = chainSlots
+      .filter((s) => !isExcludedFromAuto(s))
+      .sort((a, b) => a.slot - b.slot);
+
+    // Find empty switches in priority order
+    const emptyPrioritySlots = AUTO_PRIORITY_SLOTS.filter(
+      (n) => !getAssignedModule(fsState, n),
+    );
+
+    if (emptyPrioritySlots.length === 0 && !opts.force) {
+      process.stderr.write(
+        `Auto-assigned 0 switches (all occupied — use --force to reassign)\n`,
+      );
+      return;
+    }
+
+    // Assign blocks to empty slots
+    let count = 0;
+    const step1: Record<string, unknown> = {};
+    const step2: Record<string, unknown> = {};
+
+    for (let i = 0; i < Math.min(assignable.length, emptyPrioritySlots.length); i++) {
+      const slot = emptyPrioritySlots[i];
+      const block = assignable[i];
+      step1[`ModeNew${slot}`] = 0;
+      step2[`Module${slot}`] = block.blockName;
+      step2[`Operation${slot}`] = 'On';
+      step2[`UserFootSwitchText${slot}`] = block.blockName;
+      process.stderr.write(`Assigned ${switchAddrFromSlot(slot)} → ${block.blockName}\n`);
+      count++;
+    }
+
+    if (count > 0) {
+      await client.putFootswitchProperties(step1);
+      await client.putFootswitchProperties(step2);
+      await client.saveRig();
+      const rigDef = await client.exportRig(resolved.id);
+      await saveRigToVault(config.vaultPath, rigDef);
+    }
+
+    process.stderr.write(`Auto-assigned ${count} switches (${resolved.name})\n`);
+  } finally {
+    client.close();
+  }
+}
+
+/** rr rig footswitch clear <switch> [--rig] [--yes] */
+export async function cmdRigFootswitchClear(
+  switchAddr: string,
+  opts: { rig?: string; yes?: boolean },
+): Promise<void> {
+  const config = await loadConfig();
+  if (!config?.vaultPath) {
+    process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+    process.exit(1);
+  }
+
+  const slot = parseSwitchAddress(switchAddr);
+  if (slot === null) {
+    process.stderr.write(`Error: Invalid switch address "${switchAddr}". Use a1–a5 or b1–b5.\n`);
+    process.exit(1);
+  }
+
+  const client = await getClient();
+  try {
+    const resolved = await resolveFootswitchRig(client, opts.rig);
+
+    const fsState = await client.readFootswitch();
+    const existing = getAssignedModule(fsState, slot);
+
+    if (!existing) {
+      // No-op
+      return;
+    }
+
+    if (!opts.yes) {
+      const ok = await confirmPrompt(
+        `Clear ${switchAddr} (currently "${existing}") on "${resolved.name}"? [y/N]`,
+      );
+      if (!ok) {
+        process.stderr.write('Aborted.\n');
+        return;
+      }
+    }
+
+    // Step 1: reset mode
+    await client.putFootswitchProperties({ [`ModeNew${slot}`]: 0 });
+    // Step 2: unassign
+    await client.putFootswitchProperties({
+      [`Module${slot}`]: 'Unassigned',
+      [`UserFootSwitchText${slot}`]: '',
+    });
+
+    await client.saveRig();
+    const rigDef = await client.exportRig(resolved.id);
+    await saveRigToVault(config.vaultPath, rigDef);
+
+    process.stderr.write(`Cleared ${switchAddr} (${resolved.name})\n`);
+  } finally {
+    client.close();
+  }
+}
+
+/** rr rig footswitch scene <scene-num> <switch> — not yet implemented. */
+export async function cmdRigFootswitchScene(): Promise<void> {
+  process.stderr.write('Error: scene assignment is not yet implemented.\n');
+  process.exit(1);
 }
 
 /** rr rig rename <name> <new-name> [--yes] — rename a rig on device and in vault. */

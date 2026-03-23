@@ -27,6 +27,11 @@ import {
   cmdRigDelete,
   cmdRigRename,
   cmdRigUpdate,
+  cmdRigFootswitchShow,
+  cmdRigFootswitchAssign,
+  cmdRigFootswitchAssignAuto,
+  cmdRigFootswitchClear,
+  cmdRigFootswitchScene,
 } from './lib/rig.js';
 
 const program = new Command();
@@ -506,6 +511,91 @@ rig
   .description('Apply vault backup diff to the rig on device and save in place')
   .action(async (nameOrIndex: string) => {
     await cmdRigUpdate(nameOrIndex).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+// Footswitch subgroup
+const footswitch = rig
+  .command('footswitch')
+  .description('Manage footswitch assignments for a rig');
+
+footswitch
+  .command('assign [switch] [block]')
+  .description(
+    'Assign a switch to toggle a block (or --auto to assign all assignable blocks)',
+  )
+  .option('--auto', 'Auto-assign switches to assignable blocks in chain order')
+  .option('--force', 'With --auto: clear existing assignments before reassigning')
+  .option('--rig <name|index>', 'Target rig (default: active rig)')
+  .option('--label <text>', 'Display label for the switch (default: block name)')
+  .option('--yes', 'Skip confirmation prompts')
+  .action(
+    async (
+      switchAddr: string | undefined,
+      blockArg: string | undefined,
+      opts: { auto?: boolean; force?: boolean; rig?: string; label?: string; yes?: boolean },
+    ) => {
+      if (opts.auto) {
+        await cmdRigFootswitchAssignAuto({
+          rig: opts.rig,
+          force: opts.force,
+          yes: opts.yes,
+        }).catch((err: Error) => {
+          process.stderr.write(`Error: ${err.message}\n`);
+          process.exit(1);
+        });
+      } else {
+        if (!switchAddr || !blockArg) {
+          process.stderr.write(
+            'Error: usage: rr rig footswitch assign <switch> <block> [options]\n' +
+            '       rr rig footswitch assign --auto [--force] [options]\n',
+          );
+          process.exit(1);
+        }
+        await cmdRigFootswitchAssign(switchAddr, blockArg, {
+          rig: opts.rig,
+          label: opts.label,
+          yes: opts.yes,
+        }).catch((err: Error) => {
+          process.stderr.write(`Error: ${err.message}\n`);
+          process.exit(1);
+        });
+      }
+    },
+  );
+
+footswitch
+  .command('clear <switch>')
+  .description('Remove the assignment from a switch')
+  .option('--rig <name|index>', 'Target rig (default: active rig)')
+  .option('--yes', 'Skip confirmation prompt')
+  .action(async (switchAddr: string, opts: { rig?: string; yes?: boolean }) => {
+    await cmdRigFootswitchClear(switchAddr, opts).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+footswitch
+  .command('show')
+  .description('Show current footswitch assignments for a rig')
+  .option('--rig <name|index>', 'Target rig (default: active rig)')
+  .action(async (opts: { rig?: string }) => {
+    await cmdRigFootswitchShow(opts).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+footswitch
+  .command('scene <scene-num> <switch>')
+  .description('(Not yet implemented) Assign a switch to load a scene')
+  .option('--rig <name|index>', 'Target rig (default: active rig)')
+  .option('--yes', 'Skip confirmation prompt')
+  .action(async () => {
+    await cmdRigFootswitchScene().catch((err: Error) => {
       process.stderr.write(`Error: ${err.message}\n`);
       process.exit(1);
     });
