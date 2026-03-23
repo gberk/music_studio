@@ -31,12 +31,17 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      - name: Resolve repo path
+        run: |
+          REPO_PATH=$(baton resolve-path --project "${{ vars.BATON_PROJECT }}")
+          echo "BATON_REPO_PATH=${REPO_PATH}" >> $GITHUB_ENV
+
       - name: Sync repo
-        working-directory: ${{ vars.BATON_REPO_PATH }}
+        working-directory: ${{ env.BATON_REPO_PATH }}
         run: git fetch origin
 
       - name: Run dispatch
-        working-directory: ${{ vars.BATON_REPO_PATH }}
+        working-directory: ${{ env.BATON_REPO_PATH }}
         run: |
           ARGS="--stem ${{ inputs.stem }} --phase ${{ inputs.phase }} --iteration ${{ inputs.iteration }}"
           if [ -n "${{ inputs.pr_url }}" ]; then
@@ -53,8 +58,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Resolve repo path
+        run: |
+          REPO_PATH=$(baton resolve-path --project "${{ vars.BATON_PROJECT }}")
+          echo "BATON_REPO_PATH=${REPO_PATH}" >> $GITHUB_ENV
+
       - name: Sync repo
-        working-directory: ${{ vars.BATON_REPO_PATH }}
+        working-directory: ${{ env.BATON_REPO_PATH }}
         run: git fetch origin
 
       - name: Determine stem and phase
@@ -68,14 +78,14 @@ jobs:
           echo "phase=$PHASE" >> $GITHUB_ENV
 
       - name: Tag the merge commit
-        working-directory: ${{ vars.BATON_REPO_PATH }}
+        working-directory: ${{ env.BATON_REPO_PATH }}
         run: |
           git fetch origin
           git tag -f "co/${{ env.stem }}/${{ env.phase }}" "${{ github.event.pull_request.merge_commit_sha }}"
           git push origin -f "refs/tags/co/${{ env.stem }}/${{ env.phase }}"
 
       - name: Advance to next phase or finalize
-        working-directory: ${{ vars.BATON_REPO_PATH }}
+        working-directory: ${{ env.BATON_REPO_PATH }}
         run: |
           NEXT=$(baton next-phase --current "${{ env.phase }}" 2>/dev/null || echo "")
           if [ -z "$NEXT" ]; then
@@ -102,8 +112,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Resolve repo path
+        run: |
+          REPO_PATH=$(baton resolve-path --project "${{ vars.BATON_PROJECT }}")
+          echo "BATON_REPO_PATH=${REPO_PATH}" >> $GITHUB_ENV
+
       - name: Sync repo
-        working-directory: ${{ vars.BATON_REPO_PATH }}
+        working-directory: ${{ env.BATON_REPO_PATH }}
         run: git fetch origin
 
       - name: Extract stem, phase, and PR URL

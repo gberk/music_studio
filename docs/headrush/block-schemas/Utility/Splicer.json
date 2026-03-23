@@ -1,0 +1,206 @@
+{
+  "moduleType": 189,
+  "Splicer": {
+    "Attack": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "BPFOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "BPMManual": {
+      "type": "number",
+      "min": 30,
+      "max": 240,
+      "display_format": "%.0f BPM",
+      "default": 0.5
+    },
+    "Category": {
+      "type": "integer",
+      "min": 0,
+      "max": 9,
+      "options": [
+        "Hits",
+        "Glitches",
+        "Reverse",
+        "Loops",
+        "FX",
+        "Vinyl",
+        "Rhythms",
+        "Textures",
+        "Nature",
+        "Random"
+      ]
+    },
+    "Channels": {
+      "type": "integer",
+      "min": 0,
+      "max": 3,
+      "options": [
+        "Dual",
+        "Single A",
+        "Single B",
+        "L-R"
+      ]
+    },
+    "Decay": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Gate": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0
+    },
+    "HPF": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "Mix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "Out-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 1,
+      "options": [
+        "Main",
+        "Alt"
+      ]
+    },
+    "Pattern": {
+      "type": "integer",
+      "min": 1,
+      "max": 10,
+      "display_format": "%.0f",
+      "default": 0
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Retrigger": {
+      "type": "integer",
+      "min": 0,
+      "max": 3,
+      "options": [
+        "Off",
+        "Beat",
+        "Bar",
+        "Free"
+      ]
+    },
+    "SFXOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Speed": {
+      "type": "integer",
+      "min": 0,
+      "max": 4,
+      "options": [
+        "x1/4",
+        "x1/2",
+        "x1",
+        "x2",
+        "x4"
+      ]
+    },
+    "Sync": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Off",
+        "BPM",
+        "Beat"
+      ]
+    }
+  }
+}

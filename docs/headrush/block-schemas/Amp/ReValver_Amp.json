@@ -1,0 +1,266 @@
+{
+  "moduleType": 3,
+  "ReValver_Amp": {
+    "Bias": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Channel": {
+      "type": "integer",
+      "min": 0,
+      "max": 1,
+      "options": [
+        "A",
+        "B"
+      ]
+    },
+    "Damping": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Tight",
+        "Mid",
+        "Loose"
+      ]
+    },
+    "Doubling": {
+      "type": "boolean",
+      "default": false
+    },
+    "GainA": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "GainB": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "GainC": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "Intensity": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Level": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Master": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "MidBoost": {
+      "type": "boolean",
+      "default": false
+    },
+    "MidFreq": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Presence": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Resonance": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "TremDepth": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "TremSpeed": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "TremSync": {
+      "type": "boolean",
+      "default": false
+    },
+    "Tremolo": {
+      "type": "boolean",
+      "default": false
+    },
+    "Trim": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Type": {
+      "type": "integer",
+      "min": 0,
+      "max": 46,
+      "options": [
+        "Classic 20",
+        "Classic 20 Ch2",
+        "Classic 50",
+        "Classic 50 Ch2",
+        "Classic 100",
+        "Classic 100 Ch2",
+        "Ultra 120",
+        "Ultra 120 Ch2",
+        "XXX",
+        "XXX Ch2",
+        "6505",
+        "6505 Ch2",
+        "6505+",
+        "6505+ Ch2",
+        "6534+",
+        "6534+ Ch2",
+        "EVH 5150 III",
+        "EVH 5150 III Ch2",
+        "Invective",
+        "Invective Ch2",
+        "Invective Ch3",
+        "Budda SD30 Clean",
+        "Budda SD30 Drive",
+        "Budda SD45 Clean",
+        "Budda SD45 Drive",
+        "Budda SD80 Clean",
+        "Budda SD80 Drive",
+        "Budda V20 Clean",
+        "Budda V20 Drive",
+        "Budda V45 Clean",
+        "Budda V45 Drive",
+        "Budda V80 Clean",
+        "Budda V80 Drive",
+        "Mk I",
+        "Mk I Ch2",
+        "Mk II",
+        "Mk II Ch2",
+        "Mk III",
+        "Mk III Ch2",
+        "Mk IV",
+        "Mk IV Ch2",
+        "Mk V",
+        "Mk V Ch2",
+        "Mk V Ch3",
+        "JSX",
+        "JSX Ch2",
+        "JSX Ch3"
+      ]
+    },
+    "Width": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    }
+  }
+}

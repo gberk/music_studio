@@ -1,0 +1,118 @@
+{
+  "moduleType": 105,
+  "Orange_Phaser": {
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Rate": {
+      "type": "number",
+      "min": 0.15000000596046448,
+      "max": 11,
+      "display_format": "%.2f Hz",
+      "default": 0.5
+    },
+    "Rate_Synced": {
+      "type": "integer",
+      "min": 0,
+      "max": 16,
+      "options": [
+        "Bar",
+        "3/4",
+        "5/8",
+        "1/2",
+        "3/8",
+        "1/2T",
+        "1/4",
+        "3/16",
+        "1/4T",
+        "1/8",
+        "1/8T",
+        "1/16",
+        "1/16T",
+        "1/32",
+        "1/32T",
+        "1/64",
+        "1/128"
+      ]
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Stereo": {
+      "type": "boolean",
+      "default": false
+    },
+    "Sync": {
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

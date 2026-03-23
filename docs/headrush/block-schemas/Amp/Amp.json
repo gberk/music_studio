@@ -1,0 +1,500 @@
+{
+  "moduleType": 1,
+  "Amp": {
+    "Balance": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f",
+      "default": 0.5
+    },
+    "Bass": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Bass2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Bottom": {
+      "type": "boolean",
+      "default": false
+    },
+    "Bottom2": {
+      "type": "boolean",
+      "default": false
+    },
+    "Bright": {
+      "type": "boolean",
+      "default": false
+    },
+    "Bright2": {
+      "type": "boolean",
+      "default": false
+    },
+    "ChorusMode": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Fixed",
+        "Off",
+        "Manual"
+      ]
+    },
+    "ChorusMode2": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Fixed",
+        "Off",
+        "Manual"
+      ]
+    },
+    "DoubleMode": {
+      "type": "boolean",
+      "options": [
+        "Stereo",
+        "Switch"
+      ],
+      "default": false
+    },
+    "Doubling": {
+      "type": "boolean",
+      "options": [
+        "Single",
+        "Double"
+      ],
+      "default": false
+    },
+    "GainA": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "GainA2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "GainB": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "GainB2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "GainSwitch": {
+      "type": "boolean",
+      "default": false
+    },
+    "GainSwitch2": {
+      "type": "boolean",
+      "default": false
+    },
+    "Intensity": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Intensity2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "JCDistortion": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0
+    },
+    "JCDistortion2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0
+    },
+    "Level": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Level2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Master": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Master2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Mid": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Mid2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "MidBoost": {
+      "type": "boolean",
+      "default": false
+    },
+    "MidBoost2": {
+      "type": "boolean",
+      "default": false
+    },
+    "MidFreq": {
+      "type": "number",
+      "min": 220,
+      "max": 3000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "MidFreq2": {
+      "type": "number",
+      "min": 220,
+      "max": 3000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Presence": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Presence2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "PresetName2": {
+      "type": "string"
+    },
+    "Resonance": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Resonance2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "StereoAmp": {
+      "type": "boolean",
+      "default": true
+    },
+    "StereoAmp2": {
+      "type": "boolean",
+      "default": true
+    },
+    "Treble": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Treble2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "TremDepth": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0
+    },
+    "TremDepth2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0
+    },
+    "TremSpeed": {
+      "type": "number",
+      "min": 0.25,
+      "max": 20,
+      "display_format": "%.2f Hz",
+      "default": 0.5
+    },
+    "TremSpeed2": {
+      "type": "number",
+      "min": 0.25,
+      "max": 20,
+      "display_format": "%.2f Hz",
+      "default": 0.5
+    },
+    "TremSync": {
+      "type": "boolean",
+      "default": false
+    },
+    "Tremolo": {
+      "type": "boolean",
+      "default": true
+    },
+    "Trim": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Trim2": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Type": {
+      "type": "integer",
+      "min": 0,
+      "max": 52,
+      "options": [
+        "59 Deluxe Gain Mod",
+        "59 Tweed Deluxe",
+        "59 Tweed Prince",
+        "59 Tweed Bass",
+        "64 Black Lux Vib",
+        "64 Black Lux Norm",
+        "64 Black Vib",
+        "65 Black SR",
+        "65 Black Mini",
+        "65 Black Prince",
+        "65 Black Prince Rev",
+        "65 J45",
+        "66 AC Hi Boost",
+        "66 AC Hi Boost Mod",
+        "66 Flip Bass",
+        "67 Black Duo",
+        "67 Black Shimmer",
+        "67 Plexiglas Vari",
+        "68 Plexi EL84 Mod",
+        "68 Plexiglas 50W",
+        "69 Plexiglas 100W",
+        "69 Blue Line Bass",
+        "69 Blue Line Scoop",
+        "82 Lead 800 100W",
+        "82 Lead 800 50W",
+        "82 Lead 800 Bass Mod",
+        "82 Lead 800 Bright",
+        "82 Lead 800 TS Mod",
+        "83 400R",
+        "84 J-120H",
+        "85 M-2 Lead",
+        "85 M-2 Lead Cap Mod",
+        "89 SL-100 Drive",
+        "89 SL-100 Crunch",
+        "89 SL-100 Clean",
+        "89 SL-100 Ext Range",
+        "92 Treadplate Modern",
+        "92 Treadplate Raw",
+        "92 Treadplate Vintage",
+        "93 MS-30",
+        "97 RB-01B Red",
+        "97 RB-01B Blue",
+        "97 RB-01B Green",
+        "99 PV51 II Clean",
+        "99 PV51 II Crunch",
+        "99 PV51 II Lead",
+        "05 Tangerine 30 Ch1",
+        "05 Tangerine 30 Ch2",
+        "11 EPB II Clean",
+        "11 EPB II Crunch",
+        "11 EPB II Lo-Lead",
+        "11 EPB II Hi-Lead",
+        "17 Trace Elliot Elf"
+      ]
+    },
+    "Type2": {
+      "type": "integer",
+      "min": 0,
+      "max": 52,
+      "options": [
+        "59 Deluxe Gain Mod",
+        "59 Tweed Deluxe",
+        "59 Tweed Prince",
+        "59 Tweed Bass",
+        "64 Black Lux Vib",
+        "64 Black Lux Norm",
+        "64 Black Vib",
+        "65 Black SR",
+        "65 Black Mini",
+        "65 Black Prince",
+        "65 Black Prince Rev",
+        "65 J45",
+        "66 AC Hi Boost",
+        "66 AC Hi Boost Mod",
+        "66 Flip Bass",
+        "67 Black Duo",
+        "67 Black Shimmer",
+        "67 Plexiglas Vari",
+        "68 Plexi EL84 Mod",
+        "68 Plexiglas 50W",
+        "69 Plexiglas 100W",
+        "69 Blue Line Bass",
+        "69 Blue Line Scoop",
+        "82 Lead 800 100W",
+        "82 Lead 800 50W",
+        "82 Lead 800 Bass Mod",
+        "82 Lead 800 Bright",
+        "82 Lead 800 TS Mod",
+        "83 400R",
+        "84 J-120H",
+        "85 M-2 Lead",
+        "85 M-2 Lead Cap Mod",
+        "89 SL-100 Drive",
+        "89 SL-100 Crunch",
+        "89 SL-100 Clean",
+        "89 SL-100 Ext Range",
+        "92 Treadplate Modern",
+        "92 Treadplate Raw",
+        "92 Treadplate Vintage",
+        "93 MS-30",
+        "97 RB-01B Red",
+        "97 RB-01B Blue",
+        "97 RB-01B Green",
+        "99 PV51 II Clean",
+        "99 PV51 II Crunch",
+        "99 PV51 II Lead",
+        "05 Tangerine 30 Ch1",
+        "05 Tangerine 30 Ch2",
+        "11 EPB II Clean",
+        "11 EPB II Crunch",
+        "11 EPB II Lo-Lead",
+        "11 EPB II Hi-Lead",
+        "17 Trace Elliot Elf"
+      ]
+    },
+    "Width": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f",
+      "default": 1
+    }
+  }
+}

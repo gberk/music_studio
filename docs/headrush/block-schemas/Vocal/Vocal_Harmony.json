@@ -1,0 +1,451 @@
+{
+  "moduleType": 257,
+  "Vocal_Harmony": {
+    "AutoSource": {
+      "type": "integer",
+      "min": 0,
+      "max": 1,
+      "options": [
+        "GTR",
+        "MIDI"
+      ]
+    },
+    "Delay1": {
+      "type": "number",
+      "min": 0,
+      "max": 250,
+      "display_format": "%.0f ms",
+      "default": 0
+    },
+    "Delay2": {
+      "type": "number",
+      "min": 0,
+      "max": 250,
+      "display_format": "%.0f ms",
+      "default": 0
+    },
+    "Delay3": {
+      "type": "number",
+      "min": 0,
+      "max": 250,
+      "display_format": "%.0f ms",
+      "default": 0
+    },
+    "Delay4": {
+      "type": "number",
+      "min": 0,
+      "max": 250,
+      "display_format": "%.0f ms",
+      "default": 0
+    },
+    "EQLowF": {
+      "type": "number",
+      "min": 20,
+      "max": 500,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "EQLowG": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "EQMidF": {
+      "type": "number",
+      "min": 200,
+      "max": 8000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "EQMidG": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "EQHighF": {
+      "type": "number",
+      "min": 2000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "EQHighG": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Gender1": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Gender2": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Gender3": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Gender4": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "HarmGain": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Humanize": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "Key": {
+      "type": "integer",
+      "min": 0,
+      "max": 11,
+      "options": [
+        "C",
+        "C#",
+        "D",
+        "D#",
+        "E",
+        "F",
+        "F#",
+        "G",
+        "G#",
+        "A",
+        "A#",
+        "B"
+      ]
+    },
+    "Learn": {
+      "type": "boolean",
+      "default": false
+    },
+    "LeadGain": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "OctSplit": {
+      "type": "boolean",
+      "default": false
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "On1": {
+      "type": "boolean",
+      "default": true
+    },
+    "On2": {
+      "type": "boolean",
+      "default": false
+    },
+    "On3": {
+      "type": "boolean",
+      "default": false
+    },
+    "On4": {
+      "type": "boolean",
+      "default": false
+    },
+    "Out-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 1,
+      "options": [
+        "Main",
+        "Alt"
+      ]
+    },
+    "Pan1": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Pan2": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Pan3": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Pan4": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Pitch1": {
+      "type": "integer",
+      "min": 0,
+      "max": 13,
+      "options": [
+        "-2 Oct",
+        "-7th",
+        "-6th",
+        "-5th",
+        "-4th",
+        "-3rd",
+        "-2nd",
+        "Unison",
+        "+2nd",
+        "+3rd",
+        "+4th",
+        "+5th",
+        "+6th",
+        "+7th"
+      ]
+    },
+    "Pitch2": {
+      "type": "integer",
+      "min": 0,
+      "max": 13,
+      "options": [
+        "-2 Oct",
+        "-7th",
+        "-6th",
+        "-5th",
+        "-4th",
+        "-3rd",
+        "-2nd",
+        "Unison",
+        "+2nd",
+        "+3rd",
+        "+4th",
+        "+5th",
+        "+6th",
+        "+7th"
+      ]
+    },
+    "Pitch3": {
+      "type": "integer",
+      "min": 0,
+      "max": 13,
+      "options": [
+        "-2 Oct",
+        "-7th",
+        "-6th",
+        "-5th",
+        "-4th",
+        "-3rd",
+        "-2nd",
+        "Unison",
+        "+2nd",
+        "+3rd",
+        "+4th",
+        "+5th",
+        "+6th",
+        "+7th"
+      ]
+    },
+    "Pitch4": {
+      "type": "integer",
+      "min": 0,
+      "max": 13,
+      "options": [
+        "-2 Oct",
+        "-7th",
+        "-6th",
+        "-5th",
+        "-4th",
+        "-3rd",
+        "-2nd",
+        "Unison",
+        "+2nd",
+        "+3rd",
+        "+4th",
+        "+5th",
+        "+6th",
+        "+7th"
+      ]
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Scale": {
+      "type": "integer",
+      "min": 0,
+      "max": 8,
+      "options": [
+        "Major",
+        "Minor",
+        "Dorian",
+        "Phrygian",
+        "Lydian",
+        "Mixolydian",
+        "Harm Minor",
+        "Maj Pent",
+        "Min Pent"
+      ]
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Smooth1": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Smooth2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Smooth3": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Smooth4": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0.5
+    },
+    "Stereo": {
+      "type": "boolean",
+      "default": false
+    },
+    "Sync": {
+      "type": "boolean",
+      "default": false
+    },
+    "Vol1": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Vol2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Vol3": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Vol4": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    }
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "moduleType": 151,
+  "Smart_Harm": {
+    "Delay1": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f ms",
+      "default": 0
+    },
+    "Delay2": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f ms",
+      "default": 0
+    },
+    "Detune1": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f Cents",
+      "default": 0.5
+    },
+    "Detune2": {
+      "type": "number",
+      "min": -100,
+      "max": 100,
+      "display_format": "%.0f Cents",
+      "default": 0.5
+    },
+    "Glide": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 0
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0,
+      "max": 2,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ]
+    },
+    "Key": {
+      "type": "integer",
+      "min": 0,
+      "max": 11,
+      "options": [
+        "C",
+        "C#",
+        "D",
+        "D#",
+        "E",
+        "F",
+        "F#",
+        "G",
+        "G#",
+        "A",
+        "A#",
+        "B"
+      ]
+    },
+    "Learn": {
+      "type": "boolean",
+      "default": false
+    },
+    "On": {
+      "type": "boolean",
+      "default": true
+    },
+    "Pitch1": {
+      "type": "integer",
+      "min": 0,
+      "max": 13,
+      "options": [
+        "-2 Oct",
+        "-7th",
+        "-6th",
+        "-5th",
+        "-4th",
+        "-3rd",
+        "-2nd",
+        "Unison",
+        "+2nd",
+        "+3rd",
+        "+4th",
+        "+5th",
+        "+6th",
+        "+7th"
+      ]
+    },
+    "Pitch2": {
+      "type": "integer",
+      "min": 0,
+      "max": 13,
+      "options": [
+        "-2 Oct",
+        "-7th",
+        "-6th",
+        "-5th",
+        "-4th",
+        "-3rd",
+        "-2nd",
+        "Unison",
+        "+2nd",
+        "+3rd",
+        "+4th",
+        "+5th",
+        "+6th",
+        "+7th"
+      ]
+    },
+    "Pitch2Vol": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "Scale": {
+      "type": "integer",
+      "min": 0,
+      "max": 14,
+      "options": [
+        "Major",
+        "Minor",
+        "Dorian",
+        "Phrygian",
+        "Lydian",
+        "Mixolydian",
+        "Locrian",
+        "Harm Minor",
+        "Phryg Dom",
+        "Whole Tone",
+        "Half-Whole",
+        "Whole-Half",
+        "Maj Pent",
+        "Min Pent",
+        "User"
+      ]
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 0.5
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18,
+      "max": 18,
+      "display_format": "%.1f dB",
+      "default": 0.5
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25,
+      "max": 1000,
+      "display_format": "%.0f Hz",
+      "default": 0
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000,
+      "max": 16000,
+      "display_format": "%.0f Hz",
+      "default": 1
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10,
+      "display_format": "%.1f",
+      "default": 0
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "display_format": "%.0f %%",
+      "default": 1
+    },
+    "Sync": {
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

@@ -113,6 +113,21 @@ saves the rig to the vault. This command always creates a new rig via `makeNewRi
 **Arguments:**
 - `<file>` — path to a `RigDefinition` JSON file
 
+**Partial definition support:**
+
+If the JSON file lacks a `footswitch` key, the command treats it as a partial definition and
+calls `expandDefaults` before pushing. No flag is required — detection is by the absence of
+`footswitch`. `expandDefaults` fills all structural sections with fixed defaults so the agent
+only needs to provide `name`, `chain`, and `blocks`.
+
+`expandDefaults` fills `rig`, `input`, `inputVocal`, `output`, `outputVocal`, and `mix` with
+fixed defaults. `rig.PresetName` is set from `partial.name`; all other values are sourced from
+the implementation. `footswitch` is not filled — the device initializes it on `makeNewRig`.
+
+Full `RigDefinition` objects (those that include `footswitch`) are pushed as-is without expansion.
+
+`rr rig backup` output is unchanged — it continues to export full `RigDefinition` objects.
+
 **stdout:** nothing
 
 **stderr:**
@@ -126,7 +141,7 @@ saves the rig to the vault. This command always creates a new rig via `makeNewRi
 - 1 — validation hard failure, device unreachable, file not found, or JSON parse failure
 
 **Validation — hard failures (print to stderr, exit 1):**
-- Required top-level fields missing: `chain`, `blocks`, `rig`, `input`, `output`, `footswitch`
+- Required top-level fields missing
 - Slot numbers in `chain` outside 1–14 or not integers
 - Duplicate slot assignments in `chain`
 - Routing mode outside 0–9
@@ -270,25 +285,31 @@ produced by `rr rig backup` (via export) and consumed by `rr rig push` and `rr r
 fields are assembled from and restored to the device: chain first, then blocks, then globals
 (`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`), then footswitch.
 
-**Required fields:**
+**Full definition fields (produced by `rr rig backup`):**
+
+| Field | Required | Contents |
+|---|---|---|
+| `chain` | yes | Slot-to-block assignments, routing mode, stereo flags, tails |
+| `blocks` | yes | Per-block parameter values, keyed by block name; one entry per occupied slot |
+| `rig` | yes | Rig name, tempo, MIDI out, ext amp, A/B state |
+| `input` | yes | Input gain, noise gate, pitch tracking, input source |
+| `output` | yes | Rig volume, stereo width, alt out gain |
+| `footswitch` | yes (full) / omit (partial) | Switch modes, module assignments, labels, colors, all 10 scenes |
+| `inputVocal` | no | Vocal gate, 3-band EQ, high-pass |
+| `outputVocal` | no | Vocal volume, stereo width |
+| `mix` | no | Path A/B levels, panning, delay, crossfade |
+| `setlist` | no | Name of the setlist to assign this rig to on push; not stored by `exportRig()` |
+
+**Partial definition fields (produced by agent skills):**
 
 | Field | Contents |
 |---|---|
-| `chain` | Slot-to-block assignments, routing mode, stereo flags, tails |
-| `blocks` | Per-block parameter values, keyed by block name; one entry per occupied slot |
-| `rig` | Rig name, tempo, MIDI out, ext amp, A/B state |
-| `input` | Input gain, noise gate, pitch tracking, input source |
-| `output` | Rig volume, stereo width, alt out gain |
-| `footswitch` | Switch modes, module assignments, labels, colors, all 10 scenes |
+| `name` | Rig name (string) |
+| `chain` | Slot-to-block assignments, routing mode, stereo flags |
+| `blocks` | Per-block parameter values, keyed by block name |
 
-**Optional fields:**
-
-| Field | Contents |
-|---|---|
-| `inputVocal` | Vocal gate, 3-band EQ, high-pass |
-| `outputVocal` | Vocal volume, stereo width |
-| `mix` | Path A/B levels, panning, delay, crossfade |
-| `setlist` | Name of the setlist to assign this rig to on push; not stored by `exportRig()` |
+All other fields are filled by `expandDefaults` before the push proceeds. See the partial
+definition support section under `rr rig push` for the exact default values.
 
 **Block parameter values:**
 
