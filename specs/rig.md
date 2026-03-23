@@ -5,6 +5,7 @@ rr rig list
 rr rig load <name|index>
 rr rig backup [name]
 rr rig push <file>
+rr rig update <name|index>
 rr rig delete <name|index> [--yes]
 rr rig rename <name> <new-name> [--yes]
 ```
@@ -166,6 +167,57 @@ Full `RigDefinition` objects (those that include `footswitch`) are pushed as-is 
 
 ---
 
+## `rr rig update <name|index>`
+
+Reads the corresponding vault backup JSON, loads the rig on the device, applies only the
+changed properties as targeted updates, then saves in place. The rig retains its existing ID
+and position in the rig list. No new rig is created.
+
+**Arguments:**
+- `<name|index>` — rig name (case-insensitive match) or 1-based index from `rr rig list`
+
+**stdout:** nothing
+
+**stderr:**
+- Each changed section as it is applied: `Applying <section>...`
+- On success: `Updated: <name>`
+- On per-section failure: `Warning: could not set params for <section>: <error>` (continues with remaining sections)
+- On `saveRig` failure: prints the error; vault backup is not overwritten
+
+**Exit codes:**
+- 0 — success (with optional warnings for per-section failures)
+- 1 — device unreachable, no rig found matching the argument, no vault backup exists, or `saveRig` fails
+
+**Errors (to stderr):**
+- No match: `Error: No rig named "<name>". Run 'rr rig list' to see available rigs.`
+- No vault backup: `Error: No vault backup found for "<name>". Run 'rr rig backup <name>' first.`
+
+**Behavior:**
+
+1. Resolve the rig by name or index on the device.
+2. Load `Rigs/<name>.json` from the vault. Exit 1 with the error above if the file does not exist.
+3. Call `loadRig` to make the rig active on the device.
+4. Fetch the current device state for all rig sections: `chain`, `blocks`, `footswitch`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`, `rig`.
+5. Diff vault state against device state. Apply only changed properties — sections that are identical are skipped entirely.
+6. For `rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`: PUT only the individual keys whose values differ.
+7. For `blocks`: PUT only blocks that have at least one changed property; within each block PUT only the changed properties.
+8. For `chain`: if any slot assignment (`ModuleType{N}`) differs between vault and device, re-run the full slot placement sequence for all slots. Chain-level properties (routing mode, stereo flags, tails) are diffed and applied individually.
+9. For `footswitch`: diff flat key-value pairs. Apply changed properties in three ordered steps:
+   a. PUT `ModeNew{N}` values first (changing switch mode resets label and colour if done together).
+   b. PUT `UserFootSwitchText{N}` and `FootSwitchColour{N}` values second.
+   c. PUT scene slot modes (`Scene{N}_{slot}_Mode`) last.
+   Apply the same exclusions as `rr rig push` — strip `Scene{N}`, `State2Scene{N}` aggregate keys, and `.rig`-format colour constants before any footswitch PUT.
+10. Skip any properties in `COMPUTED_BLOCK_PROPS` or the footswitch exclusion list from the diff — these are device-generated and are never sent.
+11. Call `saveRig` to persist changes in place. If `saveRig` fails, print the error and exit 1 without overwriting the vault backup.
+12. Re-export the rig from the device and overwrite `Rigs/<name>.md` and `Rigs/<name>.json` to reflect the final device state.
+
+**Notes:**
+- Block parameter values are passed through unchanged from the vault JSON. Values are in device-internal units; no clamping or conversion is applied.
+- Per-section PUT failures print a warning and do not abort the update. All failures are reported before `saveRig` is called. If any section failed, `saveRig` is still called and the vault backup is still overwritten on success.
+- `rr rig update` does not accept a `--yes` flag; no confirmation prompt is shown.
+
+---
+
 ## `rr rig delete <name|index> [--yes]`
 
 Deletes a rig from the device.
@@ -229,9 +281,9 @@ Renames a rig on the device.
 ## RigDefinition
 
 A `RigDefinition` is a JSON object representing the complete state of a Headrush rig. It is
-produced by `rr rig backup` (via export) and consumed by `rr rig push`. All fields are assembled
-from and restored to the device: chain first, then blocks, then globals (`rig`, `input`,
-`inputVocal`, `output`, `outputVocal`, `mix`), then footswitch.
+produced by `rr rig backup` (via export) and consumed by `rr rig push` and `rr rig update`. All
+fields are assembled from and restored to the device: chain first, then blocks, then globals
+(`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`), then footswitch.
 
 **Full definition fields (produced by `rr rig backup`):**
 
