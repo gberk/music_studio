@@ -8,6 +8,11 @@ rr rig push <file>
 rr rig update <name|index>
 rr rig delete <name|index> [--yes]
 rr rig rename <name> <new-name> [--yes]
+rr rig footswitch assign <switch> <block> [--rig <name|index>] [--label <text>] [--yes]
+rr rig footswitch assign --auto [--force] [--rig <name|index>] [--yes]
+rr rig footswitch clear <switch> [--rig <name|index>] [--yes]
+rr rig footswitch show [--rig <name|index>]
+rr rig footswitch scene <scene-num> <switch> [--rig <name|index>] [--yes]
 ```
 
 Rig commands communicate with a Headrush Core guitar pedal over the local network. The device address is read from `rr config get headrushIp`. If `headrushIp` is not configured, the device is discovered via mDNS at `headrushcore.local`. If both fail, the command exits 1 with the error message below.
@@ -275,6 +280,168 @@ Renames a rig on the device.
 **Errors (to stderr):**
 - No match: `Error: No rig named "<name>". Run 'rr rig list' to see available rigs.`
 - Name collision: `Error: A rig named "<new-name>" already exists.`
+
+---
+
+## `rr rig footswitch`
+
+Assigns, clears, and displays footswitch assignments for a rig. All subcommands require the
+device to be reachable; if not, exit 1 with the standard unreachable error.
+
+**`--rig <name|index>`** identifies the target rig by name (case-insensitive) or 1-based index
+from `rr rig list`. When omitted, the active rig on the device is used.
+
+Switch addresses use bank/position notation: `a1`–`a5` for the A bank (SW6–SW10) and
+`b1`–`b5` for the B bank (SW1–SW5). The A bank is active by default on power-on; the B bank
+requires holding a switch.
+
+### `assign <switch> <block>`
+
+Assigns a single switch to toggle a named block on/off.
+
+**Arguments:**
+- `<switch>` — switch address (`a1`–`a5`, `b1`–`b5`)
+- `<block>` — block name as it appears in the rig's chain (case-insensitive match)
+
+**Options:**
+- `--label <text>` — display label for the switch; defaults to the block name truncated to fit
+- `--rig <name|index>` — target rig; defaults to the active rig
+- `--yes` — skip confirmation prompt when overwriting an existing assignment
+
+**stdout:** nothing
+
+**stderr (on success):** `Assigned <switch> → <block> (<rig name>)`
+
+**Exit codes:**
+- 0 — success
+- 1 — device unreachable, or no block in the rig matches `<block>`
+
+**Errors (to stderr):**
+- No matching block: `Error: No block named "<block>" in rig "<rig name>".`
+
+If `<switch>` is already occupied, the command prompts for confirmation before overwriting.
+`--yes` skips the prompt.
+
+After a successful assignment, `saveRig` is called to persist the change. The vault backup
+(`Rigs/<name>.md` and `Rigs/<name>.json`) is re-exported and overwritten to reflect final
+device state.
+
+---
+
+### `assign --auto`
+
+Assigns switches to assignable blocks in the rig's chain using a fixed priority order.
+
+Blocks in the Amp, Cab, and Clone categories are excluded and never assigned. All other
+blocks are assignable.
+
+Blocks are taken in chain slot order (lowest slot number first). The first N assignable
+blocks are mapped to the first N positions in the priority order:
+`a1`, `a2`, `a3`, `b1`, `b2`, `b3`, `a4`, `a5`, `b4`, `b5`.
+
+**Additive by default:** switches that already have an assignment are skipped. Only empty
+switches are filled. No confirmation prompt is shown.
+
+**`--force`:** clears all existing assignments first, then reassigns from scratch. Prompts for
+confirmation before proceeding; `--yes` skips the prompt.
+
+If all applicable switches are already occupied and `--force` is not passed, exits 0 with:
+```
+Auto-assigned 0 switches (all occupied — use --force to reassign)
+```
+
+If the rig has more assignable blocks than available switch positions (10), excess blocks
+receive no assignment.
+
+Labels default to the block name truncated to fit the device display.
+
+**stdout:** nothing
+
+**stderr:** one line per assignment (`Assigned <switch> → <block>`), followed by:
+`Auto-assigned <N> switches (<rig name>)`
+
+**Exit codes:**
+- 0 — success (including the no-op case when all switches are occupied)
+- 1 — device unreachable
+
+After all assignments are applied, `saveRig` is called and the vault backup is overwritten.
+
+---
+
+### `clear <switch>`
+
+Removes the assignment from a switch, leaving it unassigned. Prompts for confirmation;
+`--yes` skips the prompt.
+
+No-op if the switch is already unassigned — exits 0 with no prompt.
+
+**Arguments:**
+- `<switch>` — switch address (`a1`–`a5`, `b1`–`b5`)
+
+**Options:**
+- `--rig <name|index>` — target rig; defaults to the active rig
+- `--yes` — skip confirmation prompt
+
+**stdout:** nothing
+
+**stderr (on success):** `Cleared <switch> (<rig name>)`
+
+**Exit codes:**
+- 0 — success or already unassigned
+- 1 — device unreachable
+
+After clearing, `saveRig` is called and the vault backup is overwritten.
+
+---
+
+### `show`
+
+Prints the current footswitch assignments for the rig. Reads from the device. Does not
+modify device state.
+
+**Options:**
+- `--rig <name|index>` — target rig; defaults to the active rig
+
+**stdout:**
+```
+a1  Gray Comp      [toggle]
+a2  Tron Filter    [toggle]
+a3  Spring Reverb  [toggle]
+a4  —
+a5  —
+b1  —
+b2  —
+b3  —
+b4  —
+b5  —
+
+Unassigned blocks: Amp, Cab
+```
+
+The "Unassigned blocks" line lists blocks in the rig's chain that have no switch assignment,
+including Amp and Cab blocks (which are ineligible for `--auto` but shown here for
+completeness).
+
+**stderr:** nothing
+
+**Exit codes:**
+- 0 — success
+- 1 — device unreachable
+
+---
+
+### `scene <scene-num> <switch>`
+
+Not implemented. Exits 1 with:
+
+```
+Error: scene assignment is not yet implemented.
+```
+
+This subcommand is specified to establish the command surface for a future change. The
+intended behavior is to assign `<switch>` to load scene number `<scene-num>` (1–10) when
+pressed. Scene-mode switches are mutually exclusive with effect-toggle assignment on the same
+switch.
 
 ---
 
