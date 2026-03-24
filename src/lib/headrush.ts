@@ -754,6 +754,60 @@ export class HeadrushCoreClient {
     await this.methodCall<boolean>('Evil/API/Rigs', 'saveRig', []);
   }
 
+  /**
+   * Return the active rig's name and ID. Reads /Evil/API/Rigs in one request.
+   * Returns null if no rig is currently loaded.
+   */
+  async getActiveRig(): Promise<{ id: string; name: string } | null> {
+    const result = await this.request<Record<string, { value: Record<string, unknown> }>>(
+      'GET', 'subtree/Evil/API/Rigs',
+    );
+    const rigsValue = result['/Evil/API/Rigs']?.value ?? {};
+    const loadedName = rigsValue.loadedName as string | undefined;
+    const ids = (rigsValue.AllRigIds as string[]) ?? [];
+    const names = (rigsValue.AllRigNames as string[]) ?? [];
+    if (!loadedName) return null;
+    const idx = names.findIndex((n) => n === loadedName);
+    if (idx === -1) return null;
+    return { id: ids[idx], name: loadedName };
+  }
+
+  /** Read the current footswitch state (filtered, ready to inspect or diff). */
+  async readFootswitch(): Promise<Record<string, unknown>> {
+    const fsResp = await this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/FootSwitch');
+    return filterFootswitch(fsResp['/Evil/Engine/FootSwitch']?.value ?? {});
+  }
+
+  /**
+   * PUT footswitch properties. Requires an active WebSocket session.
+   * For multi-step updates (mode first, then label/module) call this twice.
+   */
+  async putFootswitchProperties(props: Record<string, unknown>): Promise<void> {
+    await this.ensureWebSocket();
+    await this.request('PUT', 'object-properties/Evil/Engine/FootSwitch', props);
+  }
+
+  /** Read chain state and return occupied slots (fast — no per-block param fetch). */
+  async readChainSlots(): Promise<ChainSlot[]> {
+    const chainResp = await this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Patch/Chain');
+    const chainValue = chainResp['/Evil/Engine/Patch/Chain']?.value ?? {};
+    const slots: ChainSlot[] = [];
+    for (let n = 1; n <= 14; n++) {
+      const moduleType = chainValue[`ModuleType${n}`] as number | undefined;
+      if (moduleType && moduleType !== 0) {
+        const blockName = MODULE_TYPE_NAMES[moduleType] ?? `Unknown(${moduleType})`;
+        slots.push({
+          slot: n,
+          moduleType,
+          blockName,
+          effectType: (chainValue[`EffectType${n}`] as number) ?? 0,
+          on: (chainValue[`On${n}`] as boolean) ?? true,
+        });
+      }
+    }
+    return slots;
+  }
+
   /** Apply a vault RigDefinition diff to the rig currently on the device and save in place. */
   async updateRig(id: string, vaultDef: RigDefinition): Promise<void> {
     await this.ensureWebSocket();

@@ -36,10 +36,19 @@ combination. No structured arguments required.
    The format in `Rigs/Wd4.json` is the canonical reference.
 4. Constructs a partial `RigDefinition` JSON object with `name`, `chain`, and `blocks` only.
    Structural sections (`rig`, `input`, `inputVocal`, `output`, `outputVocal`, `mix`,
-   `footswitch`) are omitted — the CLI fills them via `expandDefaults`.
-5. Writes the partial definition to a temp file and calls `rr rig push --yes <file>`.
-6. Reports the rig name, vault path, and any notable choices made (e.g. routing mode selected,
-   amp model used, why a particular delay type was chosen).
+   `footswitch`) are omitted — the CLI fills them via `expandDefaults`. Footswitch assignment
+   is not part of the partial definition; it is handled after push in step 6.
+5. Writes the partial definition to a temp file, calls `rr rig push --yes <file>`, then
+   deletes the temp file.
+6. Assigns footswitches using explicit `rr rig footswitch assign <switch> <block> --rig <name>
+   --yes` calls. Uses the musical context of the rig — which blocks are performance-critical
+   for the tone — rather than chain order alone to determine priority. Prioritizes blocks a
+   player is likely to toggle during a performance (drives, filters, modulation, delay, reverb)
+   over set-and-forget blocks (gate, EQ). Amp and Cab blocks are not assigned. If any
+   assignment call fails, reports the failure but does not treat it as fatal — the rig was
+   already pushed successfully.
+7. Reports the rig name, vault path, footswitch assignments made, and any notable choices
+   (e.g. routing mode selected, amp model used, why a particular delay type was chosen).
 
 **Partial definition format:**
 
