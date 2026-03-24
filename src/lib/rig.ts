@@ -370,11 +370,11 @@ function getAssignedModule(fs: Record<string, unknown>, slot: number): string | 
 }
 
 /**
- * Resolve target rig for footswitch commands.
+ * Resolve target rig by name/index, or fall back to the active rig on the device.
  * If nameOrIndex is provided: resolve by name/index and load.
  * If omitted: return the currently active rig without reloading.
  */
-async function resolveFootswitchRig(
+async function resolveRigOrActive(
   client: HeadrushCoreClient,
   nameOrIndex?: string,
 ): Promise<{ id: string; name: string }> {
@@ -403,7 +403,7 @@ const AUTO_PRIORITY_SLOTS = [6, 7, 8, 1, 2, 3, 9, 10, 4, 5];
 export async function cmdRigFootswitchShow(opts: { rig?: string }): Promise<void> {
   const client = await getClient();
   try {
-    const resolved = await resolveFootswitchRig(client, opts.rig);
+    const resolved = await resolveRigOrActive(client, opts.rig);
     const [fs, slots] = await Promise.all([
       client.readFootswitch(),
       client.readChainSlots(),
@@ -469,7 +469,7 @@ export async function cmdRigFootswitchAssign(
 
   const client = await getClient();
   try {
-    const resolved = await resolveFootswitchRig(client, opts.rig);
+    const resolved = await resolveRigOrActive(client, opts.rig);
 
     // Find the block in the rig's chain (case-insensitive)
     const chainSlots = await client.readChainSlots();
@@ -530,7 +530,7 @@ export async function cmdRigFootswitchAssignAuto(opts: {
 
   const client = await getClient();
   try {
-    const resolved = await resolveFootswitchRig(client, opts.rig);
+    const resolved = await resolveRigOrActive(client, opts.rig);
 
     const [chainSlots, fsState] = await Promise.all([
       client.readChainSlots(),
@@ -630,7 +630,7 @@ export async function cmdRigFootswitchClear(
 
   const client = await getClient();
   try {
-    const resolved = await resolveFootswitchRig(client, opts.rig);
+    const resolved = await resolveRigOrActive(client, opts.rig);
 
     const fsState = await client.readFootswitch();
     const existing = getAssignedModule(fsState, slot);
