@@ -1,0 +1,4 @@
+interface:
+  display_name: "RiffRaft"
+  short_description: "Operate RiffRaft music practice workflows"
+  default_prompt: "Use $riffraft to process a song, control playback, or manage rigs through the rr CLI."

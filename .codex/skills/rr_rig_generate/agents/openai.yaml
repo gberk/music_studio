@@ -1,0 +1,4 @@
+interface:
+  display_name: "RR Rig Generate"
+  short_description: "Generate Headrush Core rigs from tone prompts"
+  default_prompt: "Use $rr_rig_generate to create and push a Headrush Core rig from this tone description."
