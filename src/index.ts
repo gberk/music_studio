@@ -4,6 +4,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { VaultManager } from './lib/vault.js';
 import { AudioManager } from './lib/audio.js';
+import { getRemoteTitle, processAudioBatch } from './lib/audio-batch.js';
 import { loadConfig, saveConfig } from './lib/config.js';
 import {
   IPC_SOCKET_PATH,
@@ -198,13 +199,13 @@ audio
   });
 
 audio
-  .command('process <songTitle>')
+  .command('process [songTitle]')
   .option('-f, --file <path>', 'Input audio file or URL')
   .option('-m, --model <model>', 'Demucs model: "4-stem" or "6-stem"', '6-stem')
   .option('--mute <stems>', 'Stems to mute for backing track (default: "guitar,vocals")', 'guitar,vocals')
   .option('--force', 'Overwrite existing stems', false)
   .description('Complete workflow: Download, Split, Analyze, and Mix a backing track')
-  .action(async (songTitle, options) => {
+  .action(async (songTitle: string | undefined, options) => {
     const config = await loadConfig();
     if (!config) {
       process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
@@ -213,26 +214,47 @@ audio
     const vaultMgr = new VaultManager(config.vaultPath);
     const audioMgr = new AudioManager(config);
 
-    const songPath = await vaultMgr.getSongPath(songTitle);
-    if (!songPath) {
-      process.stderr.write(`Song "${songTitle}" not found in vault.\n`);
-      process.exit(1);
-    }
-
     let inputFile = options.file as string | undefined;
     if (!inputFile) {
       process.stderr.write('Please provide an input file or URL with --file.\n');
       process.exit(1);
     }
 
+    const deriveSongTitle = !songTitle;
+    if (deriveSongTitle) {
+      if (!inputFile.startsWith('http')) {
+        process.stderr.write('Song title is required unless --file is a URL.\n');
+        process.exit(1);
+      }
+      try {
+        songTitle = await getRemoteTitle(inputFile);
+      } catch (err) {
+        process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+        process.exit(1);
+      }
+    }
+    if (!songTitle) {
+      process.stderr.write('Could not resolve song title.\n');
+      process.exit(1);
+    }
+    const resolvedSongTitle = songTitle;
+
+    let songPath = await vaultMgr.getSongPath(resolvedSongTitle);
+    if (!songPath) {
+      songPath = await vaultMgr.createSong({ title: resolvedSongTitle, artist: 'Unknown' });
+    }
     if (inputFile.startsWith('http')) {
-      inputFile = await audioMgr.download(inputFile, songTitle);
+      await vaultMgr.updateSongFrontmatter(songPath, { link: inputFile });
+    }
+
+    if (inputFile.startsWith('http')) {
+      inputFile = await audioMgr.download(inputFile, resolvedSongTitle);
     }
 
     // 2. Split — stems land in Assets/Audio/{SongName}/
     const stemsDir = await audioMgr.split(
       inputFile,
-      songTitle,
+      resolvedSongTitle,
       options.model as '4-stem' | '6-stem',
       options.force,
     );
@@ -253,8 +275,33 @@ audio
       stems_dir: vaultRel(stemsDir) + path.sep,
     });
 
-    process.stderr.write(`Processing complete for "${songTitle}". Backing track ready.\n`);
-    process.stdout.write(JSON.stringify({ stemsDir, backingPath }, null, 2) + '\n');
+    process.stderr.write(`Processing complete for "${resolvedSongTitle}". Backing track ready.\n`);
+    process.stdout.write(JSON.stringify({ title: resolvedSongTitle, stemsDir, backingPath }, null, 2) + '\n');
+  });
+
+audio
+  .command('batch <items...>')
+  .option('-m, --model <model>', 'Demucs model: "4-stem" or "6-stem"', '6-stem')
+  .option('--mute <stems>', 'Stems to mute for backing track (default: "guitar,vocals")', 'guitar,vocals')
+  .option('--force', 'Overwrite existing stems', false)
+  .description('Process multiple URLs sequentially, creating or updating Song notes')
+  .action(async (items: string[], options) => {
+    const config = await loadConfig();
+    if (!config) {
+      process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+
+    const summary = await processAudioBatch(items, {
+      model: options.model as '4-stem' | '6-stem',
+      mute: options.mute as string,
+      force: options.force,
+    });
+
+    process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
+    if (summary.failed > 0) {
+      process.exit(1);
+    }
   });
 
 audio

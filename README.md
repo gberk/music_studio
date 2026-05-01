@@ -30,7 +30,8 @@ The main command is `rr`.
 - `download <url>`: Download audio to the Inbox.
 - `split <file> [--model <4-stem|6-stem>]`: Separate a file into stems.
 - `mix <stemsDir> [--mute <stems>]`: Create a `backing.mp3` from stems.
-- `process <songTitle> --file <url|path>`: **Recommended Workflow**. Handles download, split, analysis, mixing, and updating the Vault in one step.
+- `process [songTitle] --file <url|path>`: **Recommended Workflow**. Handles download, split, analysis, mixing, and updating the Vault in one step. If the title is omitted for a URL, the YouTube title is used.
+- `batch <url|title=url...>`: Process multiple URLs sequentially by running the same one-song workflow for each URL.
 
 ### 🎸 Upcoming Modules
 - `playback`: MPV-based real-time control (speed, pitch, looping).
@@ -61,6 +62,8 @@ The main command is `rr`.
 4. **Generate a Backing Track:**
    ```bash
    rr audio process "Neon" --file "https://www.youtube.com/watch?v=BeGvG7V0Gog"
+   rr audio process --file "https://www.youtube.com/watch?v=BeGvG7V0Gog"
+   rr audio batch "Neon=https://www.youtube.com/watch?v=BeGvG7V0Gog" "https://www.youtube.com/watch?v=another"
    ```
 
 5. **Start Practicing:**
