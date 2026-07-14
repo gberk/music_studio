@@ -199,6 +199,59 @@ audio
   });
 
 audio
+  .command('transcribe <songTitle>')
+  .option('-s, --stem <stem>', 'Stem to transcribe (guitar, vocals, bass, other, piano)', 'guitar')
+  .option('--file <path>', 'Transcribe an explicit audio file instead of a stem')
+  .description('Transcribe a stem into note events (notes.json) for tab display in the UI')
+  .action(async (songTitle: string, options: { stem: string; file?: string }) => {
+    const config = await loadConfig();
+    if (!config) {
+      process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+
+    const { listLibrarySongs } = await import('./lib/library.js');
+    const songs = await listLibrarySongs(config.vaultPath);
+    const song = songs.find((s) => s.title.toLowerCase() === songTitle.toLowerCase());
+    if (!song) {
+      process.stderr.write(`Song "${songTitle}" not found in vault.\n`);
+      process.exit(1);
+    }
+
+    let inputPath = options.file ? path.resolve(options.file) : null;
+    if (!inputPath) {
+      if (!song.stemsDir || !song.stems.includes(options.stem)) {
+        process.stderr.write(
+          `No "${options.stem}" stem found for "${song.title}". ` +
+          `Available stems: ${song.stems.join(', ') || 'none'}.\n` +
+          `Tip: split stems first with: rr audio process "${song.title}" --file <url>\n`,
+        );
+        process.exit(1);
+      }
+      for (const ext of ['.wav', '.mp3', '.flac']) {
+        const candidate = path.join(song.stemsDir, `${options.stem}${ext}`);
+        if (await fs.pathExists(candidate)) { inputPath = candidate; break; }
+      }
+    }
+    if (!inputPath) {
+      process.stderr.write('Could not resolve input audio file.\n');
+      process.exit(1);
+    }
+
+    const outDir = song.stemsDir ?? path.dirname(inputPath);
+    const outPath = path.join(outDir, 'notes.json');
+
+    process.stderr.write(`Transcribing ${inputPath} (this can take a minute)...\n`);
+    const manager = new AudioManager(config);
+    const result = await manager.transcribe(inputPath, outPath).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+    process.stderr.write(`Transcribed ${result.notes.length} notes → ${outPath}\n`);
+    process.stdout.write(outPath + '\n');
+  });
+
+audio
   .command('process [songTitle]')
   .option('-f, --file <path>', 'Input audio file or URL')
   .option('-m, --model <model>', 'Demucs model: "4-stem" or "6-stem"', '6-stem')
@@ -643,6 +696,18 @@ footswitch
   .option('--yes', 'Skip confirmation prompt')
   .action(async () => {
     await cmdRigFootswitchScene().catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  });
+
+// Practice UI
+program
+  .command('ui')
+  .description('Launch the interactive practice TUI (library, song detail, practice workspace)')
+  .action(async () => {
+    const { runUi } = await import('./ui/app.js');
+    await runUi().catch((err: Error) => {
       process.stderr.write(`Error: ${err.message}\n`);
       process.exit(1);
     });

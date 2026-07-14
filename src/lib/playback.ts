@@ -5,6 +5,7 @@ import { execSync } from 'child_process';
 import fs from 'fs-extra';
 import path from 'path';
 import matter from 'gray-matter';
+import { decodeEntities } from './vault.js';
 
 export const IPC_SOCKET_PATH = path.join(os.tmpdir(), 'riffraft-mpv.sock');
 export const STATE_FILE_PATH = path.join(os.tmpdir(), 'riffraft-state.json');
@@ -162,7 +163,8 @@ export async function readSongFrontmatter(
 
     // Match against the frontmatter title field first — handles special characters
     // like apostrophes that would be stripped or altered in the filename.
-    if (fm.title && fm.title.toLowerCase() === target) {
+    // Compare entity-decoded too, since yt-dlp titles can carry &#x27; etc.
+    if (fm.title && (fm.title.toLowerCase() === target || decodeEntities(fm.title).toLowerCase() === target)) {
       return { frontmatter: fm, filePath };
     }
 
@@ -208,13 +210,21 @@ export async function writeSessionSnapshot(
   await fs.writeFile(sessionPath, updated);
 }
 
-// ─── Playback commands ────────────────────────────────────────────────────────
+// ─── Programmatic playback API ────────────────────────────────────────────────
+// Quiet functions that return values instead of printing. The cmd* wrappers
+// below add CLI output on top of these; the TUI calls these directly.
 
-export async function cmdPlay(
+export interface StartPlaybackResult {
+  song: string;
+  audio: string;
+  speed: number;
+}
+
+export async function startPlayback(
   vaultPath: string,
   songTitle: string,
-  options: { speed?: number; json?: boolean },
-): Promise<void> {
+  options: { speed?: number } = {},
+): Promise<StartPlaybackResult> {
   checkMpvInstalled();
 
   const result = await readSongFrontmatter(vaultPath, songTitle);
@@ -257,6 +267,7 @@ export async function cmdPlay(
 
   const mpvArgs = [
     '--no-video',
+    '--keep-open=yes',
     `--input-ipc-server=${IPC_SOCKET_PATH}`,
     `--speed=${initialSpeed}`,
     '--af=rubberband',
@@ -280,48 +291,31 @@ export async function cmdPlay(
     throw new Error('mpv did not start in time.');
   }
 
-  // Write state file so cmdStatus can report the vault song title (not the audio filename)
+  // Write state file so status can report the vault song title (not the audio filename)
   // and track pitch_ratio (rubberband pitch cannot be read back via IPC)
   await fs.writeFile(STATE_FILE_PATH, JSON.stringify({ active_song: songTitle, active_rig: null, pitch_ratio: 1.0 }));
 
-  if (options.json) {
-    process.stdout.write(JSON.stringify({ song: songTitle, audio: resolvedAudio, speed: initialSpeed }) + '\n');
-  } else {
-    process.stderr.write(`Playing: ${songTitle}\nFile:    ${resolvedAudio}\nSpeed:   ${initialSpeed}\n`);
-  }
+  return { song: songTitle, audio: resolvedAudio, speed: initialSpeed };
 }
 
-export async function cmdPause(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+export async function togglePause(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
   await sendIpcCommand(socketPath, ['cycle', 'pause']);
 }
 
-// Seek to an absolute position (in seconds) within the current track.
-// For relative seeking (jumping forward/backward), use cmdSeekRelative instead.
-export async function cmdSeek(seconds: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  await sendIpcCommand(socketPath, ['seek', seconds, 'absolute']);
-}
-
-export async function cmdSeekRelative(seconds: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
-  await sendIpcCommand(socketPath, ['seek', seconds, 'relative']);
-}
-
-export async function cmdSpeed(speed: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+/** Set playback speed, clamped to 0.5–2.0. Returns the clamped value. */
+export async function setSpeed(speed: number, socketPath: string = IPC_SOCKET_PATH): Promise<number> {
   const clamped = Math.max(0.5, Math.min(2.0, speed));
-  if (clamped !== speed) {
-    process.stderr.write(`Warning: speed clamped to ${clamped} (range: 0.5–2.0)\n`);
-  }
   await sendIpcCommand(socketPath, ['set_property', 'speed', clamped]);
+  return clamped;
 }
 
-export async function cmdPitch(semitones: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+/** Transpose playback, clamped to ±12 semitones. Returns the clamped value. */
+export async function setPitch(semitones: number, socketPath: string = IPC_SOCKET_PATH): Promise<number> {
   const clamped = Math.max(-12, Math.min(12, semitones));
-  if (clamped !== semitones) {
-    process.stderr.write(`Warning: pitch clamped to ${clamped} semitones (range: -12 to 12)\n`);
-  }
   // rubberband pitch is controlled via af-command; ratio is 2^(semitones/12).
   const ratio = Math.pow(2, clamped / 12);
   await sendIpcCommand(socketPath, ['af-command', 'rubberband', 'set-scale', ratio]);
-  // Persist ratio in state file so cmdStatus can read it back
+  // Persist ratio in state file so status can read it back
   // (rubberband does not expose a gettable pitch property via IPC)
   try {
     const stateRaw = await fs.readFile(STATE_FILE_PATH, 'utf-8');
@@ -331,20 +325,19 @@ export async function cmdPitch(semitones: number, socketPath: string = IPC_SOCKE
   } catch {
     // state file absent; not fatal
   }
+  return clamped;
 }
 
-export async function cmdLoop(
-  start: number,
-  end: number,
-  socketPath: string = IPC_SOCKET_PATH,
-): Promise<void> {
+export async function setLoop(start: number, end: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-a', start]);
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-b', end]);
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-count', 'inf']);
-  process.stderr.write(`Loop set: A=${start.toFixed(2)}s  B=${end.toFixed(2)}s\n`);
 }
 
-export async function cmdLoopSnap(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+/** Seek to loop A and re-arm looping. Returns the loop points. */
+export async function snapToLoop(
+  socketPath: string = IPC_SOCKET_PATH,
+): Promise<{ a: number; b: number | null }> {
   const loopA = await sendIpcCommand(socketPath, ['get_property', 'ab-loop-a']).catch(() => null);
   if (loopA === 'no' || typeof loopA !== 'number' || !isFinite(loopA)) {
     throw new Error('No loop set. Use: rr playback loop <start> <end>');
@@ -352,29 +345,26 @@ export async function cmdLoopSnap(socketPath: string = IPC_SOCKET_PATH): Promise
   const loopB = await sendIpcCommand(socketPath, ['get_property', 'ab-loop-b']).catch(() => null);
   await sendIpcCommand(socketPath, ['seek', loopA, 'absolute']);
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-count', 'inf']);
-  const bStr = typeof loopB === 'number' ? `${loopB.toFixed(2)}s` : 'not set';
-  process.stderr.write(`Snapped to loop: A=${loopA.toFixed(2)}s  B=${bStr}\n`);
+  return { a: loopA, b: typeof loopB === 'number' ? loopB : null };
 }
 
-export async function cmdLoopClear(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+export async function clearLoop(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-a', 'no']);
   await sendIpcCommand(socketPath, ['set_property', 'ab-loop-b', 'no']);
-  process.stderr.write('Loop cleared.\n');
 }
 
-export async function cmdStop(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+export async function stopPlayback(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
   await sendIpcCommand(socketPath, ['quit']);
   await fs.remove(STATE_FILE_PATH).catch(() => {});
 }
 
-export async function cmdStatus(
+/** Read current playback status from mpv + the state file. Never throws: fields
+ *  fall back to zeros/nulls when mpv is unreachable. Use isMpvRunning() to
+ *  distinguish "stopped" from "playing at 0". */
+export async function getPlaybackStatus(
   socketPath: string = IPC_SOCKET_PATH,
-  jsonMode = false,
-  vaultPath?: string,
-): Promise<void> {
-  // Read active song and pitch ratio from state file (written by cmdPlay / cmdPitch).
-  // Avoids relying on mpv's media-title (returns filename, not vault title) and on
-  // get_property pitch (not exposed by rubberband filter).
+): Promise<PlaybackStatus> {
+  // Read active song and pitch ratio from state file (written by startPlayback / setPitch).
   let activeSong: string | null = null;
   let pitchRatio = 1.0;
   try {
@@ -401,7 +391,7 @@ export async function cmdStatus(
   // Convert pitch ratio (2^(n/12)) to semitones
   const pitchSemitones = Math.round(Math.log2(pitchRatio) * 12);
 
-  const status: PlaybackStatus = {
+  return {
     active_song: activeSong,
     position: typeof pos === 'number' ? pos : 0,
     duration: typeof duration === 'number' ? duration : 0,
@@ -413,6 +403,86 @@ export async function cmdStatus(
     },
     paused: paused === true,
   };
+}
+
+// ─── Playback commands (CLI wrappers) ─────────────────────────────────────────
+
+export async function cmdPlay(
+  vaultPath: string,
+  songTitle: string,
+  options: { speed?: number; json?: boolean },
+): Promise<void> {
+  const result = await startPlayback(vaultPath, songTitle, { speed: options.speed });
+
+  if (options.json) {
+    process.stdout.write(JSON.stringify(result) + '\n');
+  } else {
+    process.stderr.write(`Playing: ${result.song}\nFile:    ${result.audio}\nSpeed:   ${result.speed}\n`);
+  }
+}
+
+export async function cmdPause(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  await togglePause(socketPath);
+}
+
+// Seek to an absolute position (in seconds) within the current track.
+// For relative seeking (jumping forward/backward), use cmdSeekRelative instead.
+export async function cmdSeek(seconds: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  await sendIpcCommand(socketPath, ['seek', seconds, 'absolute']);
+}
+
+export async function cmdSeekRelative(seconds: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  await sendIpcCommand(socketPath, ['seek', seconds, 'relative']);
+}
+
+export async function cmdSpeed(speed: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  const clamped = await setSpeed(speed, socketPath);
+  if (clamped !== speed) {
+    process.stderr.write(`Warning: speed clamped to ${clamped} (range: 0.5–2.0)\n`);
+  }
+}
+
+export async function cmdPitch(semitones: number, socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  const clamped = await setPitch(semitones, socketPath);
+  if (clamped !== semitones) {
+    process.stderr.write(`Warning: pitch clamped to ${clamped} semitones (range: -12 to 12)\n`);
+  }
+}
+
+export async function cmdLoop(
+  start: number,
+  end: number,
+  socketPath: string = IPC_SOCKET_PATH,
+): Promise<void> {
+  await setLoop(start, end, socketPath);
+  process.stderr.write(`Loop set: A=${start.toFixed(2)}s  B=${end.toFixed(2)}s\n`);
+}
+
+export async function cmdLoopSnap(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  const { a, b } = await snapToLoop(socketPath);
+  const bStr = b != null ? `${b.toFixed(2)}s` : 'not set';
+  process.stderr.write(`Snapped to loop: A=${a.toFixed(2)}s  B=${bStr}\n`);
+}
+
+export async function cmdLoopClear(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  await clearLoop(socketPath);
+  process.stderr.write('Loop cleared.\n');
+}
+
+export async function cmdStop(socketPath: string = IPC_SOCKET_PATH): Promise<void> {
+  await stopPlayback(socketPath);
+}
+
+export async function cmdStatus(
+  socketPath: string = IPC_SOCKET_PATH,
+  jsonMode = false,
+  vaultPath?: string,
+): Promise<void> {
+  const status = await getPlaybackStatus(socketPath);
+  const activeSong = status.active_song;
+  const pitchSemitones = status.pitch;
+  const loopA = status.loop.a;
+  const loopB = status.loop.b;
 
   if (jsonMode) {
     process.stdout.write(JSON.stringify(status) + '\n');

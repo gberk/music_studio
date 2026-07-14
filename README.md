@@ -1,6 +1,39 @@
-# RiffRaft CLI
+# RiffRaft
 
-RiffRaft is a headless, CLI-first music practice tool designed for guitarists. It orchestrates audio processing, manages an Obsidian-based practice vault, and interfaces with hardware.
+RiffRaft is a CLI-first music practice tool designed for guitarists. It orchestrates audio processing, manages an Obsidian-based practice vault, interfaces with hardware, and ships an interactive terminal practice UI (`rr ui`).
+
+## 🎯 Quick Start: Practice a Song
+
+```bash
+# 1. Ingest a song: download, split stems, analyze BPM/key, build backing track
+rr audio process --file "https://www.youtube.com/watch?v=..."
+
+# 2. (Optional) Auto-transcribe the guitar stem into tab for the practice view
+rr audio transcribe "Song Title"
+
+# 3. Practice
+rr ui
+```
+
+## 🖥 Practice UI (`rr ui`)
+
+A keyboard-driven TUI per `specs/ui.md`, with three screens:
+
+- **Library** (default): all vault songs with readiness badges (backing/full-mix/no-audio, 4/6-stem, tab, preferred rig), BPM/key, and last-practiced date.
+- **Song Detail**: stage initial speed (±5%) and pitch (±1 st) before playing, load the song's preferred Headrush rig (`g`), see practice stats from the SQLite log.
+- **Practice**: transport (play/pause/seek), A-B looping, live speed/pitch, a progress bar with loop markers, and a scrolling auto-transcribed tab display when `notes.json` exists.
+
+Keys simulate a future 4-button foot switch (`z x c v`) alongside normal navigation:
+
+| Context | Keys |
+|---|---|
+| Library | `↑/↓` or `z/x` move, `Enter`/`c` select, `r` refresh, `q` quit |
+| Song Detail | `←/→` or `z/x` speed ±5%, `↑/↓` pitch ±1 st, `0` reset, `g` load rig, `Enter`/`c` start practice, `Esc`/`v` back |
+| Practice | `z`/`space` play/pause, `Z` stop, `x` rewind 5s, `X` snap to loop, `c` loop A/B, `C` clear loop, `←/→` seek, `↑/↓` speed, `[`/`]` pitch, `0` full speed, `h` half speed, `r` restart, `Esc`/`v` back, `q` quit |
+
+Loop workflow: press `c` once to stage point A at the playhead, again to set B and start looping; `c` while looping snaps back to A; `C` clears.
+
+Practice sessions are logged to SQLite at `<vault>/.riffraft/practice.db` (via Node's built-in `node:sqlite`), and the song note's `last_practiced` date is updated when a session ends.
 
 ## 🛠 Technical Architecture
 
@@ -32,10 +65,15 @@ The main command is `rr`.
 - `mix <stemsDir> [--mute <stems>]`: Create a `backing.mp3` from stems.
 - `process [songTitle] --file <url|path>`: **Recommended Workflow**. Handles download, split, analysis, mixing, and updating the Vault in one step. If the title is omitted for a URL, the YouTube title is used.
 - `batch <url|title=url...>`: Process multiple URLs sequentially by running the same one-song workflow for each URL.
+- `transcribe <songTitle> [--stem guitar]`: Auto-transcribe a stem into note events (`notes.json`) using librosa pYIN. Monophonic — lead lines and riffs come out well; chords are reduced to the dominant pitch. The practice UI renders it as scrolling tab.
+
+### ▶️ Playback (`rr playback`)
+MPV-based playback over IPC: `play <songTitle>`, `pause`, `seek`, `speed <0.5–2.0>` (time-stretch), `pitch <±12>` (rubberband), `loop <a> <b>` / `loop` / `loop clear`, `status [--json]`, `stop`.
+
+### 🎛 Rigs (`rr rig`)
+Headrush Core integration: `list`, `load`, `backup`, `push`, `delete`, `rename`, `update`, and `footswitch` assignment.
 
 ### 🎸 Upcoming Modules
-- `playback`: MPV-based real-time control (speed, pitch, looping).
-- `guitar`: Headrush Core hardware integration.
 - `teacher`: AI-powered theory and routine management.
 
 ## 🚀 User Process (Getting Started)
