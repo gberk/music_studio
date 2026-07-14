@@ -1,4 +1,14 @@
 #!/usr/bin/env node
+// Suppress the node:sqlite ExperimentalWarning (stable enough for our use;
+// the warning would corrupt TUI output and clutter every CLI call)
+process.on('warning', () => {});
+const originalEmitWarning = process.emitWarning.bind(process);
+process.emitWarning = ((warning: string | Error, ...args: unknown[]) => {
+  const name = typeof warning === 'string' ? (args[0] as { type?: string })?.type ?? args[0] : (warning as Error).name;
+  if (name === 'ExperimentalWarning') return;
+  return (originalEmitWarning as (...a: unknown[]) => void)(warning, ...args);
+}) as typeof process.emitWarning;
+
 import { Command } from 'commander';
 import fs from 'fs-extra';
 import path from 'path';
@@ -210,11 +220,14 @@ audio
       process.exit(1);
     }
 
+    const { RiffRaftDb } = await import('./lib/db.js');
     const { listLibrarySongs } = await import('./lib/library.js');
-    const songs = await listLibrarySongs(config.vaultPath);
+    const db = RiffRaftDb.forLibrary(config.vaultPath);
+    const songs = await listLibrarySongs(db, config.vaultPath);
+    db.close();
     const song = songs.find((s) => s.title.toLowerCase() === songTitle.toLowerCase());
     if (!song) {
-      process.stderr.write(`Song "${songTitle}" not found in vault.\n`);
+      process.stderr.write(`Song "${songTitle}" not found in library.\n`);
       process.exit(1);
     }
 
@@ -247,7 +260,9 @@ audio
       process.stderr.write(`Error: ${err.message}\n`);
       process.exit(1);
     });
-    process.stderr.write(`Transcribed ${result.notes.length} notes → ${outPath}\n`);
+    process.stderr.write(
+      `Transcribed ${result.notes.length} notes (${result.engine ?? 'pyin'}) → ${outPath}\n`,
+    );
     process.stdout.write(outPath + '\n');
   });
 
@@ -264,7 +279,6 @@ audio
       process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
       process.exit(1);
     }
-    const vaultMgr = new VaultManager(config.vaultPath);
     const audioMgr = new AudioManager(config);
 
     let inputFile = options.file as string | undefined;
@@ -290,46 +304,52 @@ audio
       process.stderr.write('Could not resolve song title.\n');
       process.exit(1);
     }
-    const resolvedSongTitle = songTitle;
+    const { decodeEntities } = await import('./lib/vault.js');
+    const resolvedSongTitle = decodeEntities(songTitle);
 
-    let songPath = await vaultMgr.getSongPath(resolvedSongTitle);
-    if (!songPath) {
-      songPath = await vaultMgr.createSong({ title: resolvedSongTitle, artist: 'Unknown' });
+    const { RiffRaftDb } = await import('./lib/db.js');
+    const db = RiffRaftDb.forLibrary(config.vaultPath);
+    try {
+      db.upsertSong({
+        title: resolvedSongTitle,
+        ...(inputFile.startsWith('http') ? { link: inputFile } : {}),
+      });
+
+      if (inputFile.startsWith('http')) {
+        inputFile = await audioMgr.download(inputFile, resolvedSongTitle);
+      }
+
+      // 2. Split — stems land in Assets/Audio/{SongName}/
+      const stemsDir = await audioMgr.split(
+        inputFile,
+        resolvedSongTitle,
+        options.model as '4-stem' | '6-stem',
+        options.force,
+      );
+
+      // 3. Analyze
+      const analysis = await audioMgr.analyze(inputFile);
+
+      // 4. Mix — backing.mp3 written to Assets/Audio/{SongName}/backing.mp3
+      const mutes = (options.mute as string).split(',');
+      const backingPath = await audioMgr.mix(stemsDir, mutes);
+
+      // 5. Update the library database (source of truth)
+      const rel = (absPath: string) => path.relative(config.vaultPath, absPath);
+      db.upsertSong({
+        title: resolvedSongTitle,
+        bpm: analysis.bpm,
+        key: analysis.key,
+        full_mix: rel(inputFile),
+        backing: rel(backingPath),
+        stems_dir: rel(stemsDir) + path.sep,
+      });
+
+      process.stderr.write(`Processing complete for "${resolvedSongTitle}". Backing track ready.\n`);
+      process.stdout.write(JSON.stringify({ title: resolvedSongTitle, stemsDir, backingPath }, null, 2) + '\n');
+    } finally {
+      db.close();
     }
-    if (inputFile.startsWith('http')) {
-      await vaultMgr.updateSongFrontmatter(songPath, { link: inputFile });
-    }
-
-    if (inputFile.startsWith('http')) {
-      inputFile = await audioMgr.download(inputFile, resolvedSongTitle);
-    }
-
-    // 2. Split — stems land in Assets/Audio/{SongName}/
-    const stemsDir = await audioMgr.split(
-      inputFile,
-      resolvedSongTitle,
-      options.model as '4-stem' | '6-stem',
-      options.force,
-    );
-
-    // 3. Analyze
-    const analysis = await audioMgr.analyze(inputFile);
-
-    // 4. Mix — backing.mp3 written to Assets/Audio/{SongName}/backing.mp3
-    const mutes = (options.mute as string).split(',');
-    const backingPath = await audioMgr.mix(stemsDir, mutes);
-
-    // 5. Update Vault — flat audio keys per feat_frontmatter_simplification
-    const vaultRel = (absPath: string) => path.relative(config.vaultPath, absPath);
-    await vaultMgr.updateSongFrontmatter(songPath, {
-      meta: { bpm: analysis.bpm, key: analysis.key },
-      full_mix: vaultRel(inputFile),
-      backing: vaultRel(backingPath),
-      stems_dir: vaultRel(stemsDir) + path.sep,
-    });
-
-    process.stderr.write(`Processing complete for "${resolvedSongTitle}". Backing track ready.\n`);
-    process.stdout.write(JSON.stringify({ title: resolvedSongTitle, stemsDir, backingPath }, null, 2) + '\n');
   });
 
 audio
@@ -359,48 +379,54 @@ audio
 
 audio
   .command('sync')
-  .description('Scan the vault for songs with a "link" but no backing track, and process them')
+  .description('Scan the library for songs with a "link" but no backing track, and process them')
   .action(async () => {
     const config = await loadConfig();
     if (!config) {
       process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
       process.exit(1);
     }
-    const vaultMgr = new VaultManager(config.vaultPath);
     const audioMgr = new AudioManager(config);
 
-    const songs = await vaultMgr.listSongs();
-    process.stderr.write(`Found ${songs.length} songs. Checking for sync needs...\n`);
+    const { RiffRaftDb } = await import('./lib/db.js');
+    const { importVaultSongs } = await import('./lib/library.js');
+    const db = RiffRaftDb.forLibrary(config.vaultPath);
+    try {
+      if (db.songCount() === 0) await importVaultSongs(db, config.vaultPath);
+      const songs = db.listSongs();
+      process.stderr.write(`Found ${songs.length} songs. Checking for sync needs...\n`);
 
-    for (const song of songs) {
-      const { data, path: songPath } = song;
-      const link = (data.link ?? (data.meta as Record<string, unknown>)?.link) as string | undefined;
-      const backingRel = (data.backing ?? (data.files as Record<string, unknown>)?.backing) as string | undefined;
-      const backingAbs = backingRel
-        ? path.resolve(config.vaultPath, backingRel)
-        : undefined;
-      const hasBacking = backingAbs ? await fs.pathExists(backingAbs) : false;
+      for (const song of songs) {
+        const backingAbs = song.backing
+          ? path.resolve(config.vaultPath, song.backing)
+          : undefined;
+        const hasBacking = backingAbs ? await fs.pathExists(backingAbs) : false;
 
-      if (link && !hasBacking) {
-        process.stderr.write(`Syncing "${data.title}" from ${link}...\n`);
-        try {
-          const inputFile = await audioMgr.download(link, data.title as string);
-          const stemsDir = await audioMgr.split(inputFile, data.title as string, '6-stem');
-          const analysis = await audioMgr.analyze(inputFile);
-          const backingPath = await audioMgr.mix(stemsDir, ['guitar', 'vocals']);
+        if (song.link && !hasBacking) {
+          process.stderr.write(`Syncing "${song.title}" from ${song.link}...\n`);
+          try {
+            const inputFile = await audioMgr.download(song.link, song.title);
+            const stemsDir = await audioMgr.split(inputFile, song.title, '6-stem');
+            const analysis = await audioMgr.analyze(inputFile);
+            const backingPath = await audioMgr.mix(stemsDir, ['guitar', 'vocals']);
 
-          const vaultRel = (absPath: string) => path.relative(config.vaultPath, absPath);
-          await vaultMgr.updateSongFrontmatter(songPath, {
-            meta: { bpm: analysis.bpm, key: analysis.key },
-            full_mix: vaultRel(inputFile),
-            backing: vaultRel(backingPath),
-            stems_dir: vaultRel(stemsDir) + path.sep,
-          });
-          process.stderr.write(`Finished syncing "${data.title}"\n`);
-        } catch (err) {
-          process.stderr.write(`Failed to sync "${data.title}": ${err}\n`);
+            const rel = (absPath: string) => path.relative(config.vaultPath, absPath);
+            db.upsertSong({
+              title: song.title,
+              bpm: analysis.bpm,
+              key: analysis.key,
+              full_mix: rel(inputFile),
+              backing: rel(backingPath),
+              stems_dir: rel(stemsDir) + path.sep,
+            });
+            process.stderr.write(`Finished syncing "${song.title}"\n`);
+          } catch (err) {
+            process.stderr.write(`Failed to sync "${song.title}": ${err}\n`);
+          }
         }
       }
+    } finally {
+      db.close();
     }
   });
 
@@ -616,6 +642,53 @@ rig
     });
   });
 
+rig
+  .command('tempo [bpm]')
+  .option('--song <title>', 'Use the song\'s BPM from the library')
+  .description('Get or set the Headrush master tempo (metronome/tap-tempo clock, 30–240 BPM)')
+  .action(async (bpmStr: string | undefined, options: { song?: string }) => {
+    const { HeadrushCoreClient } = await import('./lib/headrush.js');
+    const client = await HeadrushCoreClient.create().catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+    try {
+      let bpm: number | undefined = bpmStr !== undefined ? parseFloat(bpmStr) : undefined;
+      if (options.song) {
+        const config = await loadConfig();
+        if (!config) {
+          process.stderr.write('No configuration found.\n');
+          process.exit(1);
+        }
+        const { RiffRaftDb } = await import('./lib/db.js');
+        const db = RiffRaftDb.forLibrary(config.vaultPath);
+        const song = db.getSongByTitle(options.song);
+        db.close();
+        if (!song || !song.bpm) {
+          process.stderr.write(`Song "${options.song}" not found or has no BPM.\n`);
+          process.exit(1);
+        }
+        bpm = song.bpm;
+      }
+      if (bpm === undefined) {
+        const current = await client.getMasterTempo();
+        process.stdout.write(`${current}\n`);
+        return;
+      }
+      if (isNaN(bpm)) {
+        process.stderr.write('Error: <bpm> must be a number (30–240).\n');
+        process.exit(2);
+      }
+      const set = await client.setMasterTempo(bpm);
+      process.stderr.write(`Headrush master tempo set to ${set} BPM.\n`);
+    } catch (err) {
+      process.stderr.write(`Error: ${(err as Error).message}\n`);
+      process.exit(1);
+    } finally {
+      client.close();
+    }
+  });
+
 // Footswitch subgroup
 const footswitch = rig
   .command('footswitch')
@@ -699,6 +772,122 @@ footswitch
       process.stderr.write(`Error: ${err.message}\n`);
       process.exit(1);
     });
+  });
+
+// Tab viewer
+program
+  .command('tab <songTitle>')
+  .option('--set <file>', 'Attach a real tab file (ASCII/markdown) to the song')
+  .option('-w, --width <cols>', 'Sheet width for auto-transcribed tab', (v) => parseInt(v, 10))
+  .description('View a song\'s tablature (real tab file, or auto-transcribed sheet); --set attaches a tab file')
+  .action(async (songTitle: string, options: { set?: string; width?: number }) => {
+    const config = await loadConfig();
+    if (!config) {
+      process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+    const { RiffRaftDb } = await import('./lib/db.js');
+    const { getLibrarySong, importVaultSongs } = await import('./lib/library.js');
+    const { loadTranscription, loadTabFile, renderTabSheet } = await import('./lib/tab.js');
+    const db = RiffRaftDb.forLibrary(config.vaultPath);
+    try {
+      if (db.songCount() === 0) await importVaultSongs(db, config.vaultPath);
+      const song = await getLibrarySong(db, config.vaultPath, songTitle);
+      if (!song) {
+        process.stderr.write(`Song "${songTitle}" not found in library.\n`);
+        process.exit(1);
+      }
+
+      if (options.set) {
+        const tabFile = path.resolve(options.set);
+        if (!(await fs.pathExists(tabFile))) {
+          process.stderr.write(`Tab file not found: ${tabFile}\n`);
+          process.exit(1);
+        }
+        db.updateSong(song.id, { tab_path: tabFile });
+        process.stderr.write(`Tab attached to "${song.title}": ${tabFile}\n`);
+        return;
+      }
+
+      if (song.tabPath) {
+        const lines = await loadTabFile(song.tabPath);
+        if (lines) {
+          process.stdout.write(lines.join('\n') + '\n');
+          return;
+        }
+      }
+      if (song.notesPath) {
+        const transcription = await loadTranscription(song.notesPath);
+        if (transcription) {
+          const width = options.width ?? Math.min(process.stdout.columns ?? 100, 120);
+          process.stderr.write(`Auto-transcribed tab for "${song.title}" (monophonic):\n\n`);
+          process.stdout.write(renderTabSheet(transcription, width).join('\n') + '\n');
+          return;
+        }
+      }
+      process.stderr.write(
+        `No tab for "${song.title}".\n` +
+        `Attach one:   rr tab "${song.title}" --set <file>\n` +
+        `Or generate:  rr audio transcribe "${song.title}"\n`,
+      );
+      process.exit(1);
+    } finally {
+      db.close();
+    }
+  });
+
+// Library database group
+const dbCmd = program.command('db').description('Library database (SQLite source of truth)');
+
+dbCmd
+  .command('import')
+  .description('Import songs from legacy Obsidian vault notes (Songs/*.md) into the database')
+  .action(async () => {
+    const config = await loadConfig();
+    if (!config) {
+      process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+    const { RiffRaftDb } = await import('./lib/db.js');
+    const { importVaultSongs } = await import('./lib/library.js');
+    const db = RiffRaftDb.forLibrary(config.vaultPath);
+    try {
+      const n = await importVaultSongs(db, config.vaultPath);
+      process.stderr.write(`Imported ${n} songs into ${config.vaultPath}/.riffraft/riffraft.db\n`);
+    } finally {
+      db.close();
+    }
+  });
+
+dbCmd
+  .command('songs')
+  .option('--json', 'Output JSON')
+  .description('List songs in the library database')
+  .action(async (options: { json?: boolean }) => {
+    const config = await loadConfig();
+    if (!config) {
+      process.stderr.write('No configuration found. Run "rr vault init <path>" first.\n');
+      process.exit(1);
+    }
+    const { RiffRaftDb } = await import('./lib/db.js');
+    const { importVaultSongs } = await import('./lib/library.js');
+    const db = RiffRaftDb.forLibrary(config.vaultPath);
+    try {
+      if (db.songCount() === 0) await importVaultSongs(db, config.vaultPath);
+      const songs = db.listSongs();
+      if (options.json) {
+        process.stdout.write(JSON.stringify(songs, null, 2) + '\n');
+      } else {
+        for (const s of songs) {
+          process.stdout.write(
+            `${String(s.id).padStart(3)}  ${s.title}${s.artist ? ' — ' + s.artist : ''}` +
+            `${s.bpm ? `  (${s.bpm} bpm, ${s.key})` : ''}${s.backing ? '  [backing]' : ''}\n`,
+          );
+        }
+      }
+    } finally {
+      db.close();
+    }
   });
 
 // Practice UI

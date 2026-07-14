@@ -29,12 +29,14 @@ export class AudioManager {
   private demucsPath: string;
   private ffmpegPath: string;
   private pythonPath: string;
+  private transcribePythonPath: string;
 
   constructor(config: Config) {
     this.vaultPath = config.vaultPath;
     this.demucsPath = config.demucsPath || 'demucs';
     this.ffmpegPath = config.ffmpegPath || 'ffmpeg';
     this.pythonPath = config.pythonPath || 'python3';
+    this.transcribePythonPath = config.transcribePythonPath || this.pythonPath;
   }
 
   /**
@@ -241,14 +243,14 @@ export class AudioManager {
   async transcribe(
     audioPath: string,
     outPath: string,
-  ): Promise<{ notes: { start: number; end: number; midi: number }[]; duration: number }> {
+  ): Promise<{ engine?: string; notes: { start: number; end: number; midi: number }[]; duration: number }> {
     const scriptPath = path.resolve(__dirname, '..', '..', 'scripts', 'transcribe.py');
 
     const result = await new Promise<string>((resolve, reject) => {
       let stdout = '';
       let stderr = '';
 
-      const proc = spawn(this.pythonPath, [scriptPath, audioPath], {
+      const proc = spawn(this.transcribePythonPath, [scriptPath, audioPath], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
 
@@ -258,7 +260,7 @@ export class AudioManager {
       proc.on('error', (err: NodeJS.ErrnoException) => {
         if (err.code === 'ENOENT') {
           reject(new Error(
-            `Python binary '${this.pythonPath}' not found. Install librosa with: pip install librosa numpy`,
+            `Python binary '${this.transcribePythonPath}' not found. Install librosa with: pip install librosa numpy`,
           ));
         } else {
           reject(new Error(`Failed to spawn Python: ${err.message}`));
@@ -277,6 +279,7 @@ export class AudioManager {
     });
 
     const parsed = JSON.parse(result) as {
+      engine?: string;
       notes: { start: number; end: number; midi: number }[];
       duration: number;
     };

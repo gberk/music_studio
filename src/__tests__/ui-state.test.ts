@@ -14,7 +14,7 @@ import type { LibrarySong } from '../lib/library.js';
 
 function fakeSong(title: string): LibrarySong {
   return {
-    path: `/vault/Songs/${title}.md`,
+    id: 1,
     title,
     artist: '',
     bpm: 120,
@@ -32,6 +32,7 @@ function fakeSong(title: string): LibrarySong {
     stemModel: 'none',
     audioReady: 'none',
     notesPath: null,
+    tabPath: null,
   };
 }
 

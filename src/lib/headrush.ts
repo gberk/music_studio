@@ -1092,6 +1092,27 @@ export class HeadrushCoreClient {
     await this.methodCall<boolean>('Evil/API/Rigs', 'renameRig', [id, name]);
   }
 
+  /**
+   * Set the device master tempo (global metronome/tap-tempo clock).
+   * Rigs with TempoFromMaster=true sync to this. BPM clamped to 30–240.
+   * Returns the clamped BPM.
+   */
+  async setMasterTempo(bpm: number): Promise<number> {
+    const clamped = Math.max(30, Math.min(240, Math.round(bpm)));
+    await this.ensureWebSocket();
+    await this.request('PUT', 'object-properties/Evil/Engine/Tempo', {
+      Tempo: (clamped - 30) / 210,
+    });
+    return clamped;
+  }
+
+  /** Read the device master tempo in BPM. */
+  async getMasterTempo(): Promise<number> {
+    const resp = await this.request<SubtreeResp>('GET', 'subtree/Evil/Engine/Tempo');
+    const normalized = (resp['/Evil/Engine/Tempo']?.value?.Tempo as number) ?? 0;
+    return Math.round(normalized * 210 + 30);
+  }
+
   /** Close the WebSocket connection. */
   close(): void {
     if (this.ws) {

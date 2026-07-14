@@ -1,6 +1,5 @@
-import { spawn } from 'child_process';
 import { loadConfig } from '../lib/config.js';
-import { listLibrarySongs, touchLastPracticed } from '../lib/library.js';
+import { listLibrarySongs, getLibrarySong, type LibrarySong } from '../lib/library.js';
 import {
   IPC_SOCKET_PATH,
   startPlayback,
@@ -16,8 +15,9 @@ import {
   getPlaybackStatus,
   isMpvRunning,
 } from '../lib/playback.js';
-import { PracticeDb, type SongStats } from '../lib/db.js';
-import { loadTranscription } from '../lib/tab.js';
+import { RiffRaftDb, type SongStats } from '../lib/db.js';
+import { loadTranscription, loadTabFile } from '../lib/tab.js';
+import { HeadrushCoreClient } from '../lib/headrush.js';
 import {
   type AppState,
   initialState,
@@ -28,6 +28,7 @@ import {
   loopPress,
   setMessage,
   emptyStatus,
+  effectiveBpm,
   SPEED_STEP,
   SEEK_STEP_S,
 } from './state.js';
@@ -47,13 +48,20 @@ export async function runUi(): Promise<void> {
     process.exit(1);
   }
 
-  const vaultPath = config.vaultPath;
-  const db = PracticeDb.forVault(vaultPath);
+  const root = config.vaultPath;
+  const db = RiffRaftDb.forLibrary(root);
 
-  const songs = await listLibrarySongs(vaultPath);
+  const songs = await listLibrarySongs(db, root);
   const stats: Record<string, SongStats> = {};
   for (const song of songs) stats[song.title] = db.statsForSong(song.title);
   const state: AppState = initialState(songs, stats);
+
+  // Lazily-created Headrush client, shared across actions in this session
+  let headrush: HeadrushCoreClient | null = null;
+  async function getHeadrush(): Promise<HeadrushCoreClient> {
+    if (!headrush) headrush = await HeadrushCoreClient.create();
+    return headrush;
+  }
 
   // ── Terminal setup ──────────────────────────────────────────────────────────
   const out = process.stdout;
@@ -71,11 +79,12 @@ export async function runUi(): Promise<void> {
     process.stdin.pause();
     out.write('\x1b[?25h'); // show cursor
     out.write('\x1b[?1049l'); // restore main screen
+    headrush?.close();
     db.close();
   };
 
   const quit = async (stopAudio: boolean) => {
-    await endPracticeSession();
+    endPracticeSession();
     if (stopAudio) {
       await stopPlayback().catch(() => {});
     }
@@ -96,22 +105,31 @@ export async function runUi(): Promise<void> {
   out.on('resize', render);
 
   // ── Practice session bookkeeping ────────────────────────────────────────────
-  async function endPracticeSession(): Promise<void> {
+  function endPracticeSession(): void {
     if (state.practice.sessionId == null) return;
     const song = selectedSong(state);
     db.endSession(state.practice.sessionId, { loopUsed: state.practice.loopUsed });
     state.practice.sessionId = null;
     if (song) {
       stats[song.title] = db.statsForSong(song.title);
-      const today = new Date().toISOString().split('T')[0];
-      await touchLastPracticed(song.path, today).catch(() => {});
-      song.lastPracticed = today;
+      song.lastPracticed = new Date().toISOString().split('T')[0];
     }
+  }
+
+  /** Re-read one song from the DB + disk so new stems/tabs/transcriptions show up. */
+  async function refreshSelectedSong(): Promise<LibrarySong | null> {
+    const current = selectedSong(state);
+    if (!current) return null;
+    const fresh = await getLibrarySong(db, root, current.title);
+    if (fresh) state.songs[state.selectedIndex] = fresh;
+    return fresh ?? current;
   }
 
   // ── Actions ─────────────────────────────────────────────────────────────────
   async function startPractice(): Promise<void> {
-    const song = selectedSong(state);
+    // Re-scan the song first: a transcription or tab added since the library
+    // was loaded must be picked up without restarting the app.
+    const song = await refreshSelectedSong();
     if (!song) return;
     if (song.audioReady === 'none') {
       setMessage(state, `"${song.title}" has no playable audio — process it first`, 'error');
@@ -120,10 +138,15 @@ export async function runUi(): Promise<void> {
     state.busy = 'Starting playback…';
     render();
     try {
-      await startPlayback(vaultPath, song.title, { speed: state.detail.speed });
+      await startPlayback(root, song.title, {
+        speed: state.detail.speed,
+        audioPath: song.backingPath ?? song.fullMixPath ?? undefined,
+      });
       if (state.detail.pitch !== 0) {
         await setPitch(state.detail.pitch);
       }
+      state.tabLines = song.tabPath ? await loadTabFile(song.tabPath) : null;
+      state.tabScroll = 0;
       state.transcription = song.notesPath ? await loadTranscription(song.notesPath) : null;
       state.practice = {
         status: { ...emptyStatus(), active_song: song.title, speed: state.detail.speed, pitch: state.detail.pitch },
@@ -142,9 +165,9 @@ export async function runUi(): Promise<void> {
   }
 
   async function refreshLibrary(): Promise<void> {
-    state.busy = 'Scanning vault…';
+    state.busy = 'Scanning library…';
     render();
-    const fresh = await listLibrarySongs(vaultPath);
+    const fresh = await listLibrarySongs(db, root);
     state.songs = fresh;
     for (const song of fresh) stats[song.title] = db.statsForSong(song.title);
     if (state.selectedIndex >= fresh.length) state.selectedIndex = Math.max(0, fresh.length - 1);
@@ -153,30 +176,104 @@ export async function runUi(): Promise<void> {
     render();
   }
 
-  /** Load the song's preferred rig on the Headrush by shelling out to the CLI. */
-  function loadPreferredRig(): void {
+  async function loadPreferredRig(): Promise<void> {
     const song = selectedSong(state);
     if (!song) return;
     if (!song.preferredRig) {
-      setMessage(state, 'No preferred rig set for this song', 'error');
+      setMessage(state, 'No preferred rig set — press R to pick one from the device', 'error');
       return;
     }
     state.busy = `Loading rig "${song.preferredRig}" on Headrush…`;
     render();
-    const child = spawn(process.execPath, [process.argv[1], 'rig', 'load', song.preferredRig], {
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let errOut = '';
-    child.stderr.on('data', (c: Buffer) => { errOut += c.toString(); });
-    child.on('close', (code) => {
+    try {
+      const client = await getHeadrush();
+      const rigs = await client.listRigs();
+      const rig = rigs.find((r) => r.name.toLowerCase() === song.preferredRig.toLowerCase());
+      if (!rig) throw new Error(`Rig "${song.preferredRig}" not found on device`);
+      await client.loadRig(rig.id);
+      setMessage(state, `Rig "${rig.name}" loaded`, 'ok');
+    } catch (err) {
+      setMessage(state, (err as Error).message.split('\n')[0], 'error');
+    } finally {
       state.busy = null;
-      if (code === 0) {
-        setMessage(state, `Rig "${song.preferredRig}" loaded`, 'ok');
-      } else {
-        setMessage(state, `Rig load failed: ${errOut.trim().split('\n').pop() ?? 'unknown error'}`, 'error');
-      }
       render();
-    });
+    }
+  }
+
+  async function openRigPicker(): Promise<void> {
+    state.busy = 'Fetching rigs from Headrush…';
+    render();
+    try {
+      const client = await getHeadrush();
+      const rigs = await client.listRigs();
+      if (rigs.length === 0) {
+        setMessage(state, 'No rigs found on the device', 'error');
+      } else {
+        const song = selectedSong(state);
+        const preferredIdx = song
+          ? rigs.findIndex((r) => r.name.toLowerCase() === song.preferredRig.toLowerCase())
+          : -1;
+        state.rigPicker = { rigs, index: Math.max(0, preferredIdx) };
+      }
+    } catch (err) {
+      setMessage(state, (err as Error).message.split('\n')[0], 'error');
+    } finally {
+      state.busy = null;
+      render();
+    }
+  }
+
+  async function rigPickerAction(action: 'load' | 'prefer'): Promise<void> {
+    const picker = state.rigPicker;
+    const song = selectedSong(state);
+    if (!picker || !song) return;
+    const rig = picker.rigs[picker.index];
+    if (!rig) return;
+
+    if (action === 'prefer') {
+      db.updateSong(song.id, { preferred_rig: rig.name });
+      song.preferredRig = rig.name;
+      setMessage(state, `"${rig.name}" set as preferred rig for ${song.title}`, 'ok');
+      return;
+    }
+
+    state.busy = `Loading rig "${rig.name}"…`;
+    render();
+    try {
+      const client = await getHeadrush();
+      await client.loadRig(rig.id);
+      setMessage(state, `Rig "${rig.name}" loaded`, 'ok');
+      state.rigPicker = null;
+    } catch (err) {
+      setMessage(state, (err as Error).message.split('\n')[0], 'error');
+    } finally {
+      state.busy = null;
+      render();
+    }
+  }
+
+  /** Sync the Headrush master tempo to the song's effective practice BPM. */
+  async function syncTempo(): Promise<void> {
+    const song = selectedSong(state);
+    if (!song || !song.bpm) {
+      setMessage(state, 'Song BPM unknown — cannot sync tempo', 'error');
+      return;
+    }
+    const speed = state.view === 'practice' ? state.practice.status.speed : state.detail.speed;
+    const bpm = effectiveBpm(song.bpm, speed);
+    if (!bpm) return;
+    state.busy = `Syncing Headrush tempo to ${bpm} BPM…`;
+    render();
+    try {
+      const client = await getHeadrush();
+      const set = await client.setMasterTempo(bpm);
+      setMessage(state, `Headrush master tempo → ${set} BPM`, 'ok');
+    } catch (err) {
+      setMessage(state, (err as Error).message.split('\n')[0], 'error');
+    } finally {
+      state.busy = null;
+      render();
+    }
   }
 
   async function adjustSpeedLive(delta: number): Promise<void> {
@@ -232,13 +329,25 @@ export async function runUi(): Promise<void> {
   async function handleKey(key: Key): Promise<void> {
     if (key.name === 'ctrl-c') return quit(true);
     const ch = key.name === 'char' ? key.char! : null;
+
+    // Rig picker overlay captures input while open
+    if (state.rigPicker) {
+      const picker = state.rigPicker;
+      if (key.name === 'up' || ch === 'z') picker.index = Math.max(0, picker.index - 1);
+      else if (key.name === 'down' || ch === 'x') picker.index = Math.min(picker.rigs.length - 1, picker.index + 1);
+      else if (key.name === 'enter' || ch === 'c') return rigPickerAction('load');
+      else if (ch === 'p') return rigPickerAction('prefer');
+      else if (key.name === 'escape' || ch === 'v' || ch === 'q') state.rigPicker = null;
+      return;
+    }
+
     if (ch === 'q') return quit(true);
 
     if (state.view === 'library') {
       if (key.name === 'up' || ch === 'z') moveSelection(state, -1);
       else if (key.name === 'down' || ch === 'x') moveSelection(state, 1);
       else if (key.name === 'enter' || ch === 'c') {
-        const song = selectedSong(state);
+        const song = await refreshSelectedSong();
         if (song) {
           state.detail = { speed: clampSpeed(song.defaultSpeed || 1), pitch: clampPitch(song.defaultTranspose || 0) };
           state.view = 'detail';
@@ -254,14 +363,16 @@ export async function runUi(): Promise<void> {
       else if (key.name === 'up') state.detail.pitch = clampPitch(state.detail.pitch + 1);
       else if (key.name === 'down') state.detail.pitch = clampPitch(state.detail.pitch - 1);
       else if (ch === '0') state.detail = { speed: 1.0, pitch: 0 };
-      else if (ch === 'g') loadPreferredRig();
+      else if (ch === 'g') return loadPreferredRig();
+      else if (ch === 'R') return openRigPicker();
+      else if (ch === 'b') return syncTempo();
       else if (key.name === 'enter' || ch === 'c') return startPractice();
       return;
     }
 
     // Practice view
     if (key.name === 'escape' || ch === 'v') {
-      await endPracticeSession();
+      endPracticeSession();
       state.view = 'detail';
       setMessage(state, 'Back to song detail — playback continues');
       return;
@@ -269,7 +380,7 @@ export async function runUi(): Promise<void> {
     try {
       if (ch === 'z' || key.name === 'space') await togglePause();
       else if (ch === 'Z') {
-        await endPracticeSession();
+        endPracticeSession();
         await stopPlayback().catch(() => {});
         state.view = 'detail';
         setMessage(state, 'Playback stopped', 'ok');
@@ -286,6 +397,9 @@ export async function runUi(): Promise<void> {
       else if (ch === '0') { await setSpeed(1.0); state.practice.status.speed = 1.0; setMessage(state, 'Speed 100%'); }
       else if (ch === 'h') { await setSpeed(0.5); state.practice.status.speed = 0.5; setMessage(state, 'Half speed'); }
       else if (ch === 'r') await cmdSeek(0);
+      else if (ch === 'b') await syncTempo();
+      else if (ch === 'j') state.tabScroll += 3;
+      else if (ch === 'k') state.tabScroll = Math.max(0, state.tabScroll - 3);
     } catch (err) {
       setMessage(state, (err as Error).message.split('\n')[0], 'error');
     }
@@ -309,7 +423,6 @@ export async function runUi(): Promise<void> {
       }
       if (await isMpvRunning(IPC_SOCKET_PATH)) {
         const status = await getPlaybackStatus();
-        // Preserve staged loop point display; mpv is the source of truth otherwise
         state.practice.status = status;
       } else {
         state.practice.status = { ...state.practice.status, paused: true };

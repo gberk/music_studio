@@ -29,6 +29,11 @@ export interface PracticeState {
   loopUsed: boolean;
 }
 
+export interface RigPickerState {
+  rigs: { id: string; name: string; index: number }[];
+  index: number;
+}
+
 export interface AppState {
   view: View;
   songs: LibrarySong[];
@@ -37,6 +42,12 @@ export interface AppState {
   detail: DetailSettings;
   practice: PracticeState;
   transcription: Transcription | null;
+  /** Real (human) tab file contents, shown instead of the auto-transcription */
+  tabLines: string[] | null;
+  /** Scroll offset into tabLines (manual scrolling, j/k) */
+  tabScroll: number;
+  /** Device rig picker overlay (Song Detail) */
+  rigPicker: RigPickerState | null;
   message: Message | null;
   busy: string | null; // label of an in-flight long action
 }
@@ -58,6 +69,9 @@ export function initialState(songs: LibrarySong[], stats: Record<string, SongSta
       loopUsed: false,
     },
     transcription: null,
+    tabLines: null,
+    tabScroll: 0,
+    rigPicker: null,
     message: null,
     busy: null,
   };

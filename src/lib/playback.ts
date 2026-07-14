@@ -221,32 +221,47 @@ export interface StartPlaybackResult {
 }
 
 export async function startPlayback(
-  vaultPath: string,
+  libraryRoot: string,
   songTitle: string,
-  options: { speed?: number } = {},
+  options: { speed?: number; audioPath?: string } = {},
 ): Promise<StartPlaybackResult> {
   checkMpvInstalled();
 
-  const result = await readSongFrontmatter(vaultPath, songTitle);
-  if (!result) {
-    throw new Error(
-      `Song "${songTitle}" not found in vault.\n` +
-      `Tip: Create it with: rr vault new-song "${songTitle}"`,
-    );
-  }
+  let audioPath = options.audioPath ?? null;
+  let defaultSpeed = 1.0;
 
-  const audioPath = resolveSongAudioPath(result.frontmatter);
   if (!audioPath) {
-    throw new Error(
-      `No audio file found for "${songTitle}".\n` +
-      `Tip: Process audio first with: rr audio download "${songTitle}"`,
-    );
+    // Resolve the song from the database (source of truth). Auto-imports
+    // legacy vault notes on first run via listLibrarySongs.
+    const { RiffRaftDb } = await import('./db.js');
+    const { getLibrarySong, importVaultSongs } = await import('./library.js');
+    const db = RiffRaftDb.forLibrary(libraryRoot);
+    try {
+      if (db.songCount() === 0) await importVaultSongs(db, libraryRoot);
+      const song = await getLibrarySong(db, libraryRoot, songTitle);
+      if (!song) {
+        throw new Error(
+          `Song "${songTitle}" not found in library.\n` +
+          `Tip: Add it with: rr audio process "${songTitle}" --file <url-or-file>`,
+        );
+      }
+      audioPath = song.backingPath ?? song.fullMixPath;
+      defaultSpeed = song.defaultSpeed;
+      if (!audioPath) {
+        throw new Error(
+          `No audio file found for "${songTitle}".\n` +
+          `Tip: Process audio first with: rr audio process "${songTitle}" --file <url-or-file>`,
+        );
+      }
+    } finally {
+      db.close();
+    }
   }
 
-  // Resolve absolute path (treat relative paths as relative to vault)
+  // Resolve absolute path (treat relative paths as relative to the library root)
   const resolvedAudio = path.isAbsolute(audioPath)
     ? audioPath
-    : path.join(vaultPath, audioPath);
+    : path.join(libraryRoot, audioPath);
 
   if (!(await fs.pathExists(resolvedAudio))) {
     throw new Error(`Audio file not found at: ${resolvedAudio}`);
@@ -263,7 +278,7 @@ export async function startPlayback(
     await new Promise((r) => setTimeout(r, 200));
   }
 
-  const initialSpeed = options.speed ?? result.frontmatter.default_speed ?? 1.0;
+  const initialSpeed = options.speed ?? defaultSpeed;
 
   const mpvArgs = [
     '--no-video',
@@ -476,13 +491,9 @@ export async function cmdStop(socketPath: string = IPC_SOCKET_PATH): Promise<voi
 export async function cmdStatus(
   socketPath: string = IPC_SOCKET_PATH,
   jsonMode = false,
-  vaultPath?: string,
+  _libraryRoot?: string,
 ): Promise<void> {
   const status = await getPlaybackStatus(socketPath);
-  const activeSong = status.active_song;
-  const pitchSemitones = status.pitch;
-  const loopA = status.loop.a;
-  const loopB = status.loop.b;
 
   if (jsonMode) {
     process.stdout.write(JSON.stringify(status) + '\n');
@@ -496,18 +507,6 @@ export async function cmdStatus(
       `Paused:   ${status.paused}\n`,
     );
   }
-
-  // Persist snapshot to today's session note (spec: serialize on status call)
-  if (vaultPath && activeSong) {
-    await writeSessionSnapshot(vaultPath, {
-      active_song: activeSong,
-      playback_pos: status.position,
-      speed_percent: Math.round(status.speed * 100),
-      transpose_semitones: pitchSemitones,
-      loop_a: typeof loopA === 'number' ? loopA : null,
-      loop_b: typeof loopB === 'number' ? loopB : null,
-    }).catch(() => {
-      // Non-fatal: don't fail status if snapshot write fails
-    });
-  }
+  // Session history now lives in the SQLite database (recorded by the practice
+  // UI), so status no longer writes markdown session snapshots.
 }

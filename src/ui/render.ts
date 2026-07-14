@@ -32,14 +32,52 @@ function visibleLength(s: string): number {
   return s.replace(/\x1b\[[0-9;]*m/g, '').length;
 }
 
+/**
+ * Truncate to `width` visible characters, preserving ANSI escapes and
+ * appending a reset so styling never bleeds past the cut.
+ */
+function truncateAnsi(s: string, width: number): string {
+  let visible = 0;
+  let out = '';
+  let i = 0;
+  let hadAnsi = false;
+  while (i < s.length) {
+    if (s[i] === '\x1b') {
+      const m = /^\x1b\[[0-9;]*m/.exec(s.slice(i));
+      if (m) {
+        out += m[0];
+        i += m[0].length;
+        hadAnsi = true;
+        continue;
+      }
+    }
+    if (visible >= width) {
+      return out + (hadAnsi ? style.reset : '');
+    }
+    out += s[i];
+    visible++;
+    i++;
+  }
+  return out;
+}
+
+/** Pad (or truncate) to an exact visible width, ANSI-aware. */
+function padVisible(s: string, width: number): string {
+  const len = visibleLength(s);
+  if (len > width) return truncateAnsi(s, width);
+  return s + ' '.repeat(width - len);
+}
+
+/** Fit a line to the terminal: truncate overflow (no wrapping), pad shortfall. */
 function line(content: string, cols: number): string {
-  const len = visibleLength(content);
-  return len > cols ? content : content + ' '.repeat(cols - len);
+  if (visibleLength(content) > cols) return truncateAnsi(content, cols);
+  return content + ' '.repeat(cols - visibleLength(content));
 }
 
 export function renderApp(state: AppState, cols: number, rows: number): string {
-  const lines =
-    state.view === 'library'
+  const lines = state.rigPicker
+    ? renderRigPicker(state, cols, rows)
+    : state.view === 'library'
       ? renderLibrary(state, cols, rows)
       : state.view === 'detail'
         ? renderDetail(state, cols, rows)
@@ -75,22 +113,28 @@ function footer(state: AppState, keys: string, cols: number): string[] {
 
 // ─── Library view ─────────────────────────────────────────────────────────────
 
+function audioBadge(song: LibrarySong): string {
+  return song.audioReady === 'backing'
+    ? style.green + '● backing' + style.reset
+    : song.audioReady === 'full_mix'
+      ? style.yellow + '◐ full mix' + style.reset
+      : style.red + '○ no audio' + style.reset;
+}
+
 function songBadges(song: LibrarySong): string {
-  const audio =
-    song.audioReady === 'backing'
-      ? style.green + '● backing' + style.reset
-      : song.audioReady === 'full_mix'
-        ? style.yellow + '◐ full mix' + style.reset
-        : style.red + '○ no audio' + style.reset;
   const stems =
     song.stemModel === 'none'
       ? style.dim + 'no stems' + style.reset
       : style.green + song.stemModel + style.reset;
-  const tab = song.notesPath ? style.green + 'tab' + style.reset : style.dim + 'no tab' + style.reset;
+  const tab = song.tabPath
+    ? style.green + 'tab' + style.reset
+    : song.notesPath
+      ? style.green + 'auto-tab' + style.reset
+      : style.dim + 'no tab' + style.reset;
   const rig = song.preferredRig
     ? style.cyan + `rig:${song.preferredRig}` + style.reset
     : style.dim + 'no rig' + style.reset;
-  return `${audio}  ${stems}  ${tab}  ${rig}`;
+  return `${audioBadge(song)}  ${stems}  ${tab}  ${rig}`;
 }
 
 function renderLibrary(state: AppState, cols: number, rows: number): string[] {
@@ -104,6 +148,14 @@ function renderLibrary(state: AppState, cols: number, rows: number): string[] {
     lines.push('  Add one with:  rr audio process --file <youtube-url>');
   }
 
+  // Width-adaptive columns: drop the lower-priority ones as the terminal narrows.
+  // marker(3) + title + audio(12) [+ stems(10) + tab(10) + rig(14)] [+ meta(17)] [+ practiced]
+  const showBadges = cols >= 70;
+  const showMeta = cols >= 96;
+  const showPracticed = cols >= 116;
+  const fixed = 3 + 12 + (showBadges ? 34 : 0) + (showMeta ? 17 : 0) + (showPracticed ? 16 : 0);
+  const titleW = Math.max(16, cols - fixed - 2);
+
   const listRows = rows - 6;
   const start = Math.max(0, Math.min(state.selectedIndex - Math.floor(listRows / 2), state.songs.length - listRows));
 
@@ -113,13 +165,29 @@ function renderLibrary(state: AppState, cols: number, rows: number): string[] {
     const stats = state.stats[song.title];
     const practiced = stats?.lastPracticed ?? song.lastPracticed;
 
-    const titleCol = pad(`${song.title}${song.artist ? ' — ' + song.artist : ''}`, Math.min(44, cols - 40));
-    const meta = song.bpm ? `${song.bpm}bpm ${song.key}` : '';
-    const practicedStr = practiced ? `last ${practiced}` : 'never practiced';
-
     const marker = isSelected ? style.bold + style.cyan + ' ▸ ' : '   ';
-    const suffix = style.dim + `  ${pad(meta, 16)} ${practicedStr}` + style.reset;
-    lines.push(marker + titleCol + style.reset + '  ' + songBadges(song) + suffix);
+    let row = marker + padVisible(`${song.title}${song.artist ? ' — ' + song.artist : ''}`, titleW) + style.reset;
+    row += ' ' + padVisible(audioBadge(song), 11);
+    if (showBadges) {
+      const stems = song.stemModel === 'none' ? style.dim + '—' + style.reset : style.green + song.stemModel + style.reset;
+      const tab = song.tabPath
+        ? style.green + 'tab' + style.reset
+        : song.notesPath
+          ? style.green + 'auto-tab' + style.reset
+          : style.dim + '—' + style.reset;
+      const rig = song.preferredRig
+        ? style.cyan + truncate(song.preferredRig, 12) + style.reset
+        : style.dim + '—' + style.reset;
+      row += ' ' + padVisible(stems, 9) + ' ' + padVisible(tab, 9) + ' ' + padVisible(rig, 13);
+    }
+    if (showMeta) {
+      const meta = song.bpm ? `${song.bpm}bpm ${song.key}` : '';
+      row += style.dim + ' ' + padVisible(meta, 16) + style.reset;
+    }
+    if (showPracticed) {
+      row += style.dim + ' ' + (practiced ? `last ${practiced}` : 'never') + style.reset;
+    }
+    lines.push(row);
   }
 
   lines.push('');
@@ -155,11 +223,14 @@ function renderDetail(state: AppState, cols: number, rows: number): string[] {
   lines.push(
     `  Stems:  ${song.stems.length > 0 ? song.stems.join(', ') : style.dim + 'none — run: rr audio process' + style.reset}`,
   );
+  const tabStatus = song.tabPath
+    ? style.green + 'tab file' + style.reset + style.dim + ` (${song.tabPath.split('/').pop()})` + style.reset
+    : song.notesPath
+      ? style.green + 'auto-transcribed' + style.reset + style.dim + ' — drop a tab.txt next to the audio to override' + style.reset
+      : style.dim + 'none — run: rr audio transcribe "' + song.title + '"' + style.reset;
+  lines.push(`  Tab:    ${tabStatus}`);
   lines.push(
-    `  Tab:    ${song.notesPath ? style.green + 'transcribed (notes.json)' + style.reset : style.dim + 'none — run: rr audio transcribe "' + song.title + '"' + style.reset}`,
-  );
-  lines.push(
-    `  Rig:    ${song.preferredRig ? style.cyan + song.preferredRig + style.reset + style.dim + '  (g: load on Headrush)' + style.reset : style.dim + 'no preferred rig set' + style.reset}`,
+    `  Rig:    ${song.preferredRig ? style.cyan + song.preferredRig + style.reset + style.dim + '  (g: load on Headrush)' + style.reset : style.dim + 'no preferred rig — R: pick from device' + style.reset}`,
   );
   if (stats && stats.sessionCount > 0) {
     lines.push(`  Log:    ${stats.sessionCount} sessions, ${Math.round(stats.totalSeconds / 60)} min total, last ${stats.lastPracticed}`);
@@ -181,7 +252,7 @@ function renderDetail(state: AppState, cols: number, rows: number): string[] {
     lines.push(style.green + `  Enter/c: start practice  ` + style.reset + style.dim + `(plays ${song.audioReady === 'backing' ? 'backing track' : 'full mix'})` + style.reset);
   }
 
-  lines.push(...footer(state, '←/→ or z/x: speed ±5%   ↑/↓: pitch ±1st   0: reset   g: load rig   Enter/c: practice   Esc/v: back', cols));
+  lines.push(...footer(state, '←/→: speed  ↑/↓: pitch  0: reset  g: load rig  R: pick rig  b: sync tempo  Enter/c: practice  Esc/v: back', cols));
 
   // bottom-align footer
   const contentRows = lines.length;
@@ -240,9 +311,27 @@ function renderPractice(state: AppState, cols: number, rows: number): string[] {
   lines.push('  ' + progressBar(state, cols - 4));
   lines.push('');
 
-  // Center: tab or placeholder
+  // Center: real tab file > auto-transcription > placeholder
   const centerRows = rows - lines.length - 4;
-  if (state.transcription && state.transcription.notes.length > 0) {
+  let keysHelp =
+    'z/space: play/pause  x: rewind  X: snap loop  c: loop A/B  C: clear  ←/→: seek  ↑/↓: speed  [/]: pitch  0: 100%  h: half  b: tempo→rig  v/Esc: back  q: quit';
+
+  if (state.tabLines && state.tabLines.length > 0) {
+    const visible = centerRows - 1;
+    const maxScroll = Math.max(0, state.tabLines.length - visible);
+    const offset = Math.min(state.tabScroll, maxScroll);
+    lines.push(
+      style.dim +
+        `  ── tab (${offset > 0 ? `line ${offset + 1}` : 'top'}/${state.tabLines.length}, j/k to scroll) ` +
+        '─'.repeat(Math.max(0, cols - 40)) +
+        style.reset,
+    );
+    for (let i = 0; i < visible; i++) {
+      const tabLine = state.tabLines[offset + i];
+      lines.push(tabLine !== undefined ? '  ' + tabLine : '');
+    }
+    keysHelp = 'j/k: scroll tab  ' + keysHelp;
+  } else if (state.transcription && state.transcription.notes.length > 0) {
     const tabLines = renderTabWindow(state.transcription, st.position, cols - 6, 8);
     lines.push(style.dim + '  ── tab (auto-transcribed, monophonic) ' + '─'.repeat(Math.max(0, cols - 42)) + style.reset);
     for (const t of tabLines) lines.push('  ' + t);
@@ -262,10 +351,37 @@ function renderPractice(state: AppState, cols: number, rows: number): string[] {
     }
   }
 
-  lines.push(...footer(
-    state,
-    'z/space: play/pause  x: rewind 5s  X: snap loop  c: loop A/B  C: clear loop  ←/→: seek  ↑/↓: speed  [/]: pitch  0: 100%  h: half  v/Esc: back  q: quit',
-    cols,
-  ));
+  lines.push(...footer(state, keysHelp, cols));
+  return lines;
+}
+
+// ─── Rig picker overlay ───────────────────────────────────────────────────────
+
+function renderRigPicker(state: AppState, cols: number, rows: number): string[] {
+  const song = selectedSong(state);
+  const picker = state.rigPicker!;
+  const lines: string[] = [];
+  lines.push(header('Pick a Rig', song ? `for ${song.title}` : '', cols));
+  lines.push('');
+  lines.push(style.dim + `  ${picker.rigs.length} rigs on the Headrush` + style.reset);
+  lines.push('');
+
+  const listRows = rows - 8;
+  const start = Math.max(0, Math.min(picker.index - Math.floor(listRows / 2), picker.rigs.length - listRows));
+  for (let i = start; i < Math.min(picker.rigs.length, start + listRows); i++) {
+    const rig = picker.rigs[i];
+    const isSelected = i === picker.index;
+    const isPreferred = song && rig.name.toLowerCase() === song.preferredRig.toLowerCase();
+    const marker = isSelected ? style.bold + style.cyan + ' ▸ ' : '   ';
+    lines.push(
+      marker +
+        padVisible(`${String(rig.index).padStart(3)}. ${rig.name}`, Math.min(50, cols - 12)) +
+        style.reset +
+        (isPreferred ? style.cyan + ' ★ preferred' + style.reset : ''),
+    );
+  }
+
+  lines.push('');
+  lines.push(...footer(state, '↑/↓: move   Enter/c: load on device   p: set as preferred for this song   Esc/v: close', cols));
   return lines;
 }

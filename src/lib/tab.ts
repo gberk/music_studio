@@ -139,3 +139,55 @@ function formatRulerTime(totalSeconds: number): string {
   const s = totalSeconds % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+
+/**
+ * Render a whole transcription as a static tab sheet: successive 6-line
+ * systems, each covering `secondsPerLine` of the song, separated by blanks.
+ */
+export function renderTabSheet(
+  transcription: Transcription,
+  width: number,
+  secondsPerLine = 12,
+): string[] {
+  const duration = Math.max(
+    transcription.duration,
+    ...transcription.notes.map((n) => n.end),
+    1,
+  );
+  const lines: string[] = [];
+  const innerWidth = width - 2; // account for the "e|" prefix
+  const secPerCol = secondsPerLine / innerWidth;
+  const positions = assignPositions(transcription.notes);
+
+  for (let t0 = 0; t0 < duration; t0 += secondsPerLine) {
+    const rows: string[][] = Array.from({ length: 6 }, () => Array(innerWidth).fill('-'));
+    for (let i = 0; i < transcription.notes.length; i++) {
+      const note = transcription.notes[i];
+      const pos = positions[i];
+      if (!pos) continue;
+      if (note.start < t0 || note.start >= t0 + secondsPerLine) continue;
+      const col = Math.min(innerWidth - 1, Math.round((note.start - t0) / secPerCol));
+      const label = String(pos.fret);
+      const row = rows[5 - pos.string];
+      for (let c = 0; c < label.length && col + c < innerWidth; c++) {
+        row[col + c] = label[c];
+      }
+    }
+    lines.push(`  ${formatRulerTime(Math.floor(t0))} —`);
+    for (let r = 0; r < 6; r++) {
+      lines.push(`${STRING_LABELS[5 - r]}|${rows[r].join('')}`);
+    }
+    lines.push('');
+  }
+  return lines;
+}
+
+/** Load a human tab file (plain text / markdown) as display lines. */
+export async function loadTabFile(tabPath: string): Promise<string[] | null> {
+  try {
+    const raw = await fs.readFile(tabPath, 'utf-8');
+    return raw.replace(/\t/g, '    ').split(/\r?\n/);
+  } catch {
+    return null;
+  }
+}
