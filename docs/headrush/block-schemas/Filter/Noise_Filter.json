@@ -1,5 +1,5 @@
 {
-  "moduleType": 65,
+  "moduleType": 53,
   "Noise_Filter": {
     "Attack": {
       "type": "number",

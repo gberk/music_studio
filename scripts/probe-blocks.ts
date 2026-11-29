@@ -19,7 +19,6 @@ import fs from 'fs-extra';
 
 import {
   HeadrushCoreClient,
-  MODULE_TYPE_NAMES,
   blockName2Url,
 } from '../src/lib/headrush.js';
 import { loadConfig } from '../src/lib/config.js';
@@ -109,8 +108,10 @@ async function main() {
   let skipped = 0;
   let errors = 0;
 
-  for (let moduleType = 0; moduleType < MODULE_TYPE_NAMES.length; moduleType++) {
-    const blockName = MODULE_TYPE_NAMES[moduleType];
+  // Use the device's own table — module-type numbers are firmware-specific.
+  const moduleTypes = await client.getModuleTypes();
+  for (let moduleType = 0; moduleType < moduleTypes.length; moduleType++) {
+    const blockName = moduleTypes[moduleType];
 
     if (blockName === 'Empty Slot') { skipped++; continue; }
 

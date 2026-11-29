@@ -60,10 +60,10 @@ Example:
     "routing": 0,
     "isStereo": true,
     "slots": [
-      { "slot": 1, "moduleType": 67, "blockName": "Gate", "effectType": 0, "on": true },
+      { "slot": 1, "moduleType": 55, "blockName": "Gate", "effectType": 0, "on": true },
       { "slot": 2, "moduleType": 1, "blockName": "Amp", "effectType": 0, "on": true },
       { "slot": 3, "moduleType": 7, "blockName": "Cab", "effectType": 0, "on": true },
-      { "slot": 4, "moduleType": 93, "blockName": "Chorus", "effectType": 0, "on": true }
+      { "slot": 4, "moduleType": 105, "blockName": "Chorus", "effectType": 0, "on": true }
     ]
   },
   "blocks": {
@@ -113,7 +113,7 @@ Example:
 
 `chain.isStereo`: Use `true` for most clean, ambient, modulation, and stereo delay rigs. Use `false` for intentionally mono rigs.
 
-`chain.slots`: `slot` is 1-indexed from 1 to 14. `moduleType` comes from the top-level `moduleType` field in the block schema. `blockName` matches the schema filename display name. Leave `effectType` as `0` unless repo docs say otherwise.
+`chain.slots`: `slot` is 1-indexed from 1 to 14. `moduleType` comes from the top-level `moduleType` field in the block schema. `blockName` matches the schema filename display name. Leave `effectType` as `0` unless repo docs say otherwise. `blockName` is authoritative: module-type numbers are firmware-specific, so `rr rig push` re-resolves each slot's number from its name against the device's live table and warns if the stored number was stale.
 
 Block parameter values: Use flat key/value pairs. Most continuous values are normalized 0-1 device-internal values, not display units such as Hz, dB, or ms, and not typed wrappers like `{"type": 0, "value": ...}`. Respect enum and integer values documented by schema files or `amp-models.md`.
 

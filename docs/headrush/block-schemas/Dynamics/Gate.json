@@ -1,5 +1,5 @@
 {
-  "moduleType": 67,
+  "moduleType": 55,
   "Gate": {
     "FilterThreshhold": {
       "type": "number",

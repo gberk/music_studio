@@ -226,7 +226,7 @@ Block type catalog and per-block serialization.
 
 | Property | Type | Description |
 |---|---|---|
-| `ModuleTypes` | `string[]` | 272-entry list; index = `ModuleType` integer used in the chain |
+| `ModuleTypes` | `string[]` | Index = `ModuleType` integer used in the chain (278 entries on firmware 5.2.0; numbering is firmware-specific) |
 | `BlockSelectorCategories` | `string[]` | Internal category names |
 | `BlockSelectorCategoriesForDisplay` | `string[]` | Display names for UI |
 
@@ -257,7 +257,7 @@ The signal chain. 14 slots, numbered 1–14.
 
 | Property | Type | Description |
 |---|---|---|
-| `ModuleType{N}` | `integer` (0–271) | Block type ID; 0 = empty slot. See Module Type Index below. |
+| `ModuleType{N}` | `integer` (0–277 on fw 5.2.0) | Block type ID; 0 = empty slot. See Module Type Index below. |
 | `EffectType{N}` | `integer` (0–5) | Slot function: `0`=Normal, `1`=Pedal, `2`=Amp, `3`=Cab, `4`=External, `5`=Looper |
 | `CanDouble{N}` | `boolean` (read-only) | Whether this slot supports A/B doubling |
 
@@ -493,7 +493,7 @@ Block objects expose their parameters as settable properties. Example for a Ring
 ```
 
 > Full parameter schemas are available via `GET /api/v1/subtree/Evil/Engine/Patch/{BlockName}`.
-> There are 272 possible block types; query the device at runtime for specific parameter schemas.
+> There are 278 possible block types on firmware 5.2.0; query the device at runtime for specific parameter schemas.
 
 **Block param value format (confirmed via live testing 2026-03-20):**
 
@@ -538,77 +538,84 @@ a computed property — investigate and add to this list.
 
 ## Block Module Type Index
 
-The `ModuleType` integer in each chain slot maps to:
+> **Firmware-specific.** These numbers change between firmware versions — 5.x inserted
+> Neural Amp Modeler (19–20), Graphic Bass EQ (29–30) and Flora Verb (41–42) and shifted
+> most IDs after them. Always read the live table from `GET /subtree/Evil/API/Blocks`
+> (`ModuleTypes`) and resolve by block name; rr does this in `HeadrushCoreClient.getModuleTypes()`.
+
+Snapshot from firmware 5.2.0 (278 entries):
 
 ```
-  0: Empty Slot        1: Amp               2: Amp 2             3: ReValver Amp
-  4: ReValver Amp 2    5: ReValver Cab       6: ReValver Cab 2    7: Cab
-  8: Cab 2             9: IR               10: IR 2             11: IR (1024)
- 12: IR (1024) 2      13: Amp Clone        14: Amp Clone 2      15: Pedal Clone
- 16: Pedal Clone 2    17: SuperClone       18: SuperClone 2     19: Gray Comp
- 20: Gray Comp 2      21: DynIII Comp      22: DynIII Comp 2    23: Green JRC-OD
- 24: Green JRC-OD 2   25: White Boost      26: White Boost 2    27: Jimmy OD
- 28: Jimmy OD 2       29: Palace OD        30: Palace OD 2      31: Tri Fuzz
- 32: Tri Fuzz 2       33: B Dist 7000      34: B Dist 7000 2    35: Glorious Drive
- 36: Glorious Drive 2 37: B2 Drive         38: B2 Drive 2       39: D250 Drive
- 40: D250 Drive 2     41: Round Fuzz       42: Round Fuzz 2     43: K Drive
- 44: K Drive 2        45: Black Op         46: Black Op 2       47: Bass EQ
- 48: Bass EQ 2        49: Graphic EQ       50: Graphic EQ 2     51: Ten Freq EQ
- 52: Ten Freq EQ 2    53: Para EQ          54: Para EQ 2        55: AIR Reverb
- 56: AIR Reverb 2     57: Eleven Reverb    58: Eleven Reverb 2  59: Spring Reverb
- 60: Spring Reverb 2  61: Volume           62: Volume 2         63: Side Comp
- 64: Side Comp 2      65: Noise Filter     66: Noise Filter 2   67: Gate
- 68: Gate 2           69: Stereo Doubler   70: Stereo Doubler 2 71: Oct Fuzz
- 72: Oct Fuzz 2       73: Anxiety OD       74: Anxiety OD 2     75: Anxiety OD V2
- 76: Anxiety OD V2 2  77: D1 Dist          78: D1 Dist 2        79: S1 Drive
- 80: S1 Drive 2       81: MX Dist          82: MX Dist 2        83: Acoust Sim
- 84: Acoust Sim 2     85: DC Distort       86: DC Distort 2     87: 8-Bit Crush
- 88: 8-Bit Crush 2    89: Acoustic Pre     90: Acoustic Pre 2   91: AIR Filter
- 92: AIR Filter 2     93: Chorus           94: Chorus 2         95: Multi Chorus
- 96: Multi Chorus 2   97: Dim Chorus       98: Dim Chorus 2     99: Flanger
-100: Flanger 2       101: AIR Flanger     102: AIR Flanger 2   103: Vibe Phaser
-104: Vibe Phaser 2   105: Orange Phaser   106: Orange Phaser 2 107: Tron Phaser
-108: Tron Phaser 2   109: Stone Phaser    110: Stone Phaser 2  111: Vibrato
-112: Vibrato 2       113: Rotary          114: Rotary 2        115: Tremolo
-116: Tremolo 2       117: AIR Vibrato     118: AIR Vibrato 2   119: Tape Echo
-120: Tape Echo 2     121: Time Warp       122: Time Warp 2     123: Reverse Delay
-124: Reverse Delay 2 125: BBD Delay       126: BBD Delay 2     127: Dyn Delay
-128: Dyn Delay 2     129: Spring Guru     130: Spring Guru 2   131: Shine Wah
-132: Shine Wah 2     133: Black Wah       134: Black Wah 2     135: More Wah
-136: More Wah 2      137: White Bass Wah  138: White Bass Wah 2 139: Wham
-140: Wham 2          141: Harm            142: Harm 2          143: Panner
-144: Panner 2        145: Octaves         146: Octaves 2       147: Octaves Up
-148: Octaves Up 2    149: Tron Filter     150: Tron Filter 2   151: Smart Harm
-152: Smart Harm 2    153: Env Filter      154: Env Filter 2    155: Reso Delay
-156: Reso Delay 2    157: Auto Swell      158: Auto Swell 2    159: Ring Mod
-160: Ring Mod 2      161: AIR Delay       162: AIR Delay 2     163: Shimmer
-164: Shimmer 2       165: Chord Wham      166: Chord Wham 2    167: Drop Tune
-168: Drop Tune 2     169: Up Tune         170: Up Tune 2       171: Feedback
-172: Feedback 2      173: Pitch Delay     174: Pitch Delay 2   175: Detune
-176: Detune 2        177: 12 String       178: 12 String 2     179: Sustain
-180: Sustain 2       181: Hold            182: Hold 2          183: Ambi Verb
-184: Ambi Verb 2     185: Party Verb      186: Party Verb 2    187: Kill Seq
-188: Kill Seq 2      189: Splicer         190: Splicer 2       191: Multi Delay
-192: Multi Delay 2   193: Grain Delay     194: Grain Delay 2   195: Pressor
-196: Pressor 2       197: Slammer         198: Slammer 2       199: Budda Comp
-200: Budda Comp 2    201: Slab O Meat     202: Slab O Meat 2   203: Black Death
-204: Black Death 2   205: Grinder Bass OD 206: Grinder Bass OD 2 207: Budda OM OD
-208: Budda OM OD 2   209: Greener         210: Greener 2       211: Greener Lite
-212: Greener Lite 2  213: Sher'ff         214: Sher'ff 2       215: Promise EQ
-216: Promise EQ 2    217: G EQ            218: G EQ 2          219: Treble Booster
-220: Treble Booster 2 221: Analog Flanger 222: Analog Flanger 2 223: Digital Flanger
-224: Digital Flanger 2 225: Square-Phase  226: Square-Phase 2  227: Again Delay
-228: Again Delay 2   229: Bud Wah         230: Bud Wah 2       231: Budda Karma Chorus
-232: Budda Karma Chorus 2 233: Budda Samsara Delay 234: Budda Samsara Delay 2 235: Budda ZenMan
-236: Budda ZenMan 2  237: C2 Bass Chorus  238: C2 Bass Chorus 2 239: Tube Tremolo
-240: Tube Tremolo 2  241: C2 Chorus       242: C2 Chorus 2     243: M104 Analog Delay
-244: M104 Analog Delay 2 245: Auto Q 8 Band EQ 246: Auto Q 8 Band EQ 2 247: Kaften Gate
-248: Kaften Gate 2   249: C-Verb          250: C-Verb 2        251: Hybrid
-252: Hybrid 2        253: DB-33           254: DB-33 2         255: Electric
-256: Electric 2      257: Vocal Harmony   258: Vocal Harmony 2 259: Auto-Tune
-260: Auto-Tune 2     261: Vocal Doubler   262: Vocal Doubler 2 263: Vocal Stutter
-264: Vocal Stutter 2 265: Vocal Distortion 266: Vocal Distortion 2 267: Vocoder
-268: Vocoder 2       269: De-Esser        270: De-Esser 2      271: FX-Loop
+  0: Empty Slot              1: Amp                     2: Amp 2                   3: ReValver Amp
+  4: ReValver Amp 2          5: ReValver Cab            6: ReValver Cab 2          7: Cab
+  8: Cab 2                   9: IR                     10: IR 2                   11: IR (1024)
+ 12: IR (1024) 2            13: Amp Clone              14: Amp Clone 2            15: Pedal Clone
+ 16: Pedal Clone 2          17: SuperClone             18: SuperClone 2           19: Neural Amp Modeler
+ 20: Neural Amp Modeler 2   21: Gray Comp              22: Gray Comp 2            23: DynIII Comp
+ 24: DynIII Comp 2          25: Bass EQ                26: Bass EQ 2              27: Graphic EQ
+ 28: Graphic EQ 2           29: Graphic Bass EQ        30: Graphic Bass EQ 2      31: Ten Freq EQ
+ 32: Ten Freq EQ 2          33: Para EQ                34: Para EQ 2              35: AIR Reverb
+ 36: AIR Reverb 2           37: Eleven Reverb          38: Eleven Reverb 2        39: Spring Reverb
+ 40: Spring Reverb 2        41: Flora Verb             42: Flora Verb 2           43: AIR Delay
+ 44: AIR Delay 2            45: Tape Echo              46: Tape Echo 2            47: BBD Delay
+ 48: BBD Delay 2            49: Reverse Delay          50: Reverse Delay 2        51: Volume
+ 52: Volume 2               53: Noise Filter           54: Noise Filter 2         55: Gate
+ 56: Gate 2                 57: Stereo Doubler         58: Stereo Doubler 2       59: Green JRC-OD
+ 60: Green JRC-OD 2         61: White Boost            62: White Boost 2          63: Jimmy OD
+ 64: Jimmy OD 2             65: Palace OD              66: Palace OD 2            67: Tri Fuzz
+ 68: Tri Fuzz 2             69: B Dist 7000            70: B Dist 7000 2          71: Glorious Drive
+ 72: Glorious Drive 2       73: B2 Drive               74: B2 Drive 2             75: D250 Drive
+ 76: D250 Drive 2           77: Round Fuzz             78: Round Fuzz 2           79: K Drive
+ 80: K Drive 2              81: Black Op               82: Black Op 2             83: Oct Fuzz
+ 84: Oct Fuzz 2             85: Anxiety OD             86: Anxiety OD 2           87: Anxiety OD V2
+ 88: Anxiety OD V2 2        89: D1 Dist                90: D1 Dist 2              91: S1 Drive
+ 92: S1 Drive 2             93: MX Dist                94: MX Dist 2              95: Acoust Sim
+ 96: Acoust Sim 2           97: DC Distort             98: DC Distort 2           99: 8-Bit Crush
+100: 8-Bit Crush 2         101: Acoustic Pre          102: Acoustic Pre 2        103: AIR Filter
+104: AIR Filter 2          105: Chorus                106: Chorus 2              107: Multi Chorus
+108: Multi Chorus 2        109: Dim Chorus            110: Dim Chorus 2          111: Flanger
+112: Flanger 2             113: AIR Flanger           114: AIR Flanger 2         115: Vibe Phaser
+116: Vibe Phaser 2         117: Orange Phaser         118: Orange Phaser 2       119: Tron Phaser
+120: Tron Phaser 2         121: Stone Phaser          122: Stone Phaser 2        123: Vibrato
+124: Vibrato 2             125: Rotary                126: Rotary 2              127: Tremolo
+128: Tremolo 2             129: AIR Vibrato           130: AIR Vibrato 2         131: Time Warp
+132: Time Warp 2           133: Dyn Delay             134: Dyn Delay 2           135: Spring Guru
+136: Spring Guru 2         137: Shine Wah             138: Shine Wah 2           139: Black Wah
+140: Black Wah 2           141: More Wah              142: More Wah 2            143: White Bass Wah
+144: White Bass Wah 2      145: Wham                  146: Wham 2                147: Harm
+148: Harm 2                149: Panner                150: Panner 2              151: Octaves
+152: Octaves 2             153: Octaves Up            154: Octaves Up 2          155: Tron Filter
+156: Tron Filter 2         157: Smart Harm            158: Smart Harm 2          159: Env Filter
+160: Env Filter 2          161: Reso Delay            162: Reso Delay 2          163: Auto Swell
+164: Auto Swell 2          165: Ring Mod              166: Ring Mod 2            167: Shimmer
+168: Shimmer 2             169: Chord Wham            170: Chord Wham 2          171: Drop Tune
+172: Drop Tune 2           173: Up Tune               174: Up Tune 2             175: Feedback
+176: Feedback 2            177: Pitch Delay           178: Pitch Delay 2         179: Detune
+180: Detune 2              181: 12 String             182: 12 String 2           183: Sustain
+184: Sustain 2             185: Hold                  186: Hold 2                187: Ambi Verb
+188: Ambi Verb 2           189: Party Verb            190: Party Verb 2          191: Kill Seq
+192: Kill Seq 2            193: Splicer               194: Splicer 2             195: Multi Delay
+196: Multi Delay 2         197: Grain Delay           198: Grain Delay 2         199: Pressor
+200: Pressor 2             201: Slammer               202: Slammer 2             203: Budda Comp
+204: Budda Comp 2          205: Slab O Meat           206: Slab O Meat 2         207: Black Death
+208: Black Death 2         209: Grinder Bass OD       210: Grinder Bass OD 2     211: Budda OM OD
+212: Budda OM OD 2         213: Greener               214: Greener 2             215: Greener Lite
+216: Greener Lite 2        217: Sher'ff               218: Sher'ff 2             219: Promise EQ
+220: Promise EQ 2          221: G EQ                  222: G EQ 2                223: Treble Booster
+224: Treble Booster 2      225: Analog Flanger        226: Analog Flanger 2      227: Digital Flanger
+228: Digital Flanger 2     229: Square-Phase          230: Square-Phase 2        231: Again Delay
+232: Again Delay 2         233: Bud Wah               234: Bud Wah 2             235: Budda Karma Chorus
+236: Budda Karma Chorus 2  237: Budda Samsara Delay   238: Budda Samsara Delay 2 239: Budda ZenMan
+240: Budda ZenMan 2        241: C2 Bass Chorus        242: C2 Bass Chorus 2      243: Tube Tremolo
+244: Tube Tremolo 2        245: C2 Chorus             246: C2 Chorus 2           247: M104 Analog Delay
+248: M104 Analog Delay 2   249: Auto Q 8 Band EQ      250: Auto Q 8 Band EQ 2    251: Kaften Gate
+252: Kaften Gate 2         253: C-Verb                254: C-Verb 2              255: Side Comp
+256: Side Comp 2           257: Hybrid                258: Hybrid 2              259: DB-33
+260: DB-33 2               261: Electric              262: Electric 2            263: Vocal Harmony
+264: Vocal Harmony 2       265: Auto-Tune             266: Auto-Tune 2           267: Vocal Doubler
+268: Vocal Doubler 2       269: Vocal Stutter         270: Vocal Stutter 2       271: Vocal Distortion
+272: Vocal Distortion 2    273: Vocoder               274: Vocoder 2             275: De-Esser
+276: De-Esser 2            277: FX-Loop
 ```
 
 The `" 2"` suffix variants are for dual-chain rigs (e.g., the second chain in a `Dual` routing).

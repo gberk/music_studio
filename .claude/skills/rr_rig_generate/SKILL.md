@@ -48,10 +48,10 @@ Produce a JSON object with only `name`, `chain`, and `blocks`. The CLI fills all
     "routing": 0,
     "isStereo": true,
     "slots": [
-      { "slot": 1, "moduleType": 67, "blockName": "Gate",  "effectType": 0, "on": true },
+      { "slot": 1, "moduleType": 55, "blockName": "Gate",  "effectType": 0, "on": true },
       { "slot": 2, "moduleType": 1,  "blockName": "Amp",   "effectType": 0, "on": true },
       { "slot": 3, "moduleType": 7,  "blockName": "Cab",   "effectType": 0, "on": true },
-      { "slot": 4, "moduleType": 93, "blockName": "Chorus","effectType": 0, "on": true }
+      { "slot": 4, "moduleType": 105, "blockName": "Chorus","effectType": 0, "on": true }
     ]
   },
   "blocks": {
@@ -104,7 +104,7 @@ Produce a JSON object with only `name`, `chain`, and `blocks`. The CLI fills all
 
 **Block parameter values** — flat key/value pairs. Values are normalized 0–1 device-internal units — **not** display-unit values (Hz, dB, ms) and **not** typed node wrappers (`{type, value}`). The schema files document display-unit ranges for human orientation (so you know what 0.5 means in context); do not use those values directly. The format in vault rig files (`~/Obsidian/Music_Studio/Rigs/*.json`) is the canonical reference.
 
-**`moduleType`** — read from the `moduleType` field at the top of each block's schema file. Do not read `headrush-api.md` for this.
+**`moduleType`** — read from the `moduleType` field at the top of each block's schema file. Do not read `headrush-api.md` for this. `blockName` is authoritative: module-type numbers are firmware-specific, so `rr rig push` re-resolves each slot's number from its name against the device's live table and warns if the stored number was stale.
 
 **Amp/cab selection** — use the `Type` integer from `amp-models.md` directly as the block param value (it is already a device-internal integer, not normalized).
 
