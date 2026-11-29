@@ -71,6 +71,10 @@ rr rig backup [name]
 rr rig push <file>
 rr rig delete [--yes] <name|index>
 rr rig rename [--yes] <name> <new-name>
+rr nam list [--json]
+rr nam search <query> [--gear amp|amp-cab|pedal] [--limit n] [--json]
+rr nam models <toneId> [--json]
+rr nam pull <toneId> <modelId> [--name <file>]
 rr rig footswitch assign <switch> <block> [--rig <name|index>] [--label <text>] [--yes]
 rr rig footswitch assign --auto [--force] [--rig <name|index>] [--yes]
 rr rig footswitch clear <switch> [--rig <name|index>] [--yes]

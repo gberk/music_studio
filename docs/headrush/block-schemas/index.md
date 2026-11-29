@@ -1,6 +1,6 @@
 # Headrush Block Schema Index
 
-All 136 blocks organized by category. Each entry links to the per-block JSON schema file.
+All 139 blocks organized by category. Each entry links to the per-block JSON schema file.
 Parameter ranges and defaults reflect normalized `[0, 1]` values in the API; display formats indicate physical units.
 
 ---
@@ -29,6 +29,7 @@ Parameter ranges and defaults reflect normalized `[0, 1]` values in the API; dis
 
 | Block | File | Description | Key Parameters |
 |-------|------|-------------|----------------|
+| Neural Amp Modeler | [Neural_Amp_Modeler.json](Clone/Neural_Amp_Modeler.json) | Neural Amp Modeler (.nam) capture loader. Files live under `Neural Amp Modeler/Tone 3000` or `/User`. Amp-only captures need an IR after them; amp-cab captures already include the cab | LoadedClone, Input, Output, Gate, Threshold, EQ, Bass/Middle/Treble, OutputMode, LightMode |
 | Amp Clone | [Amp_Clone.json](Clone/Amp_Clone.json) | Loads captured amp clone files (.ac) for reuse | CloneName, LoadedClone, FileMissing, Gain |
 | Pedal Clone | [Pedal_Clone.json](Clone/Pedal_Clone.json) | Loads captured pedal clone files (.pc) | CloneName, CloneType, Gain (±15 dB), FileMissing |
 | SuperClone | [SuperClone.json](Clone/SuperClone.json) | Loads SuperClone files (.sc) combining amp + cab captures | CloneName, CloneType, Gain (0–100%), FileMissing |
@@ -89,6 +90,7 @@ Parameter ranges and defaults reflect normalized `[0, 1]` values in the API; dis
 
 | Block | File | Description | Key Parameters |
 |-------|------|-------------|----------------|
+| Graphic Bass EQ | [Graphic_Bass_EQ.json](EQ/Graphic_Bass_EQ.json) | Graphic EQ voiced for bass (firmware 5.x) | Band gains, Level |
 | Auto Q 8 Band EQ | [Auto_Q_8_Band_EQ.json](EQ/Auto_Q_8_Band_EQ.json) | 8-band auto-EQ with envelope following | Bands, Sensitivity, Attack |
 | Bass EQ | [Bass_EQ.json](EQ/Bass_EQ.json) | Bass-optimized EQ with low/mid/high controls | Low, Mid, High, Freq |
 | G EQ | [G_EQ.json](EQ/G_EQ.json) | Parametric EQ with multiple bands | Freq, Gain, Q |
@@ -172,6 +174,7 @@ Parameter ranges and defaults reflect normalized `[0, 1]` values in the API; dis
 
 | Block | File | Description | Key Parameters |
 |-------|------|-------------|----------------|
+| Flora Verb | [Flora_Verb.json](Reverb/Flora_Verb.json) | Reverb added in firmware 5.x | Mix, Decay, Tone |
 | AIR Reverb | [AIR_Reverb.json](Reverb/AIR_Reverb.json) | AIR-algorithm reverb | DecayTime, Mix, PreDelay |
 | Ambi Verb | [Ambi_Verb.json](Reverb/Ambi_Verb.json) | Ambient/spatial reverb | DecayTime, Mix, Size |
 | C-Verb | [C-Verb.json](Reverb/C-Verb.json) | Concert hall reverb | DecayTime, Mix, Tails |

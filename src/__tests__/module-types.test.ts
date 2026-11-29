@@ -3,6 +3,8 @@ import {
   MODULE_TYPE_NAMES,
   parseChainSlots,
   resolveSlotModuleTypes,
+  sanitizeNamFileName,
+  splitFileParams,
 } from '../lib/headrush.js';
 import type { ChainSlot } from '../lib/headrush.js';
 
@@ -69,5 +71,27 @@ describe('resolveSlotModuleTypes', () => {
     const input = [slot(1, 93, 'Chorus')];
     resolveSlotModuleTypes(input, MODULE_TYPE_NAMES);
     expect(input[0].moduleType).toBe(93);
+  });
+});
+
+describe('splitFileParams', () => {
+  it('separates clone/NAM model and IR file refs from other params', () => {
+    const { files, rest } = splitFileParams({
+      LoadedClone: 'Neural Amp Modeler/Tone 3000/x.nam', LoadedClone2: '', IR: 'a.wav', IR2: 'b.wav',
+      IRName: 'a', OutputMode: 2, On: true,
+    });
+    expect(Object.keys(files).sort()).toEqual(['IR', 'IR2', 'LoadedClone', 'LoadedClone2']);
+    expect(rest).toEqual({ IRName: 'a', OutputMode: 2, On: true });
+  });
+});
+
+describe('sanitizeNamFileName', () => {
+  it('strips characters the device rejects and a trailing .nam', () => {
+    expect(sanitizeNamFileName('JCM800 2203: Crunch.nam')).toBe('JCM800 2203 Crunch');
+    expect(sanitizeNamFileName('a/b\\c?*"<>|')).toBe('abc');
+  });
+
+  it('rejects names that sanitize to nothing', () => {
+    expect(() => sanitizeNamFileName('???')).toThrow();
   });
 });

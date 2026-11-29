@@ -67,6 +67,35 @@ export interface ValidationResult {
   warnings: string[];
 }
 
+/** Tone 3000 gear categories. "amp" captures need an IR after them; "amp-cab"/"full-rig" do not. */
+export type ToneGear = 'amp' | 'amp-cab' | 'pedal' | 'full-rig' | 'ir' | 'outboard' | 'experimental';
+
+/** A Tone 3000 tone (a capture pack) as returned by the device's searchTones. Partial. */
+export interface Tone3000Tone {
+  id: number;
+  title: string;
+  gear: string;
+  url: string;
+  description?: string;
+  models_count?: number;
+  a1_models_count?: number;
+  a2_models_count?: number;
+  downloads_count?: number;
+  favorites_count?: number;
+  makes?: { name: string }[];
+  tags?: { name: string }[];
+}
+
+/** One downloadable .nam model inside a tone. */
+export interface Tone3000Model {
+  id: number;
+  name: string;
+  url: string;
+  calibrated?: boolean;
+  /** "A2" is the current NAM architecture; "A1" is legacy. */
+  architecture: 'A1' | 'A2';
+}
+
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 export const ROUTING_NAMES: Record<number, string> = {
@@ -481,6 +510,22 @@ class MinimalWebSocket {
 
 const COMPUTED_BLOCK_PROPS = new Set(['Curve']);
 
+// Device file browser (FileAccess.ls) file-type codes, from the web UI bundle.
+const FILE_TYPE_FOLDER = 0;
+const FILE_TYPE_NAM = 9;
+const NAM_ROOT = 'Neural Amp Modeler';
+const TONE3000_FOLDER = 'Tone 3000';
+
+/**
+ * Make a name safe as a device file name (same rule as the web UI: strip <>:"/\|?*,
+ * cap at 200 chars). The device appends ".nam" itself, so strip a trailing one.
+ */
+export function sanitizeNamFileName(name: string): string {
+  const cleaned = name.replace(/\.nam$/i, '').replace(/[<>:"/\\|?*]/g, '').trim().slice(0, 200);
+  if (!cleaned) throw new Error(`"${name}" is not a usable model file name.`);
+  return cleaned;
+}
+
 // ─── HeadrushCoreClient ───────────────────────────────────────────────────────
 
 export class HeadrushCoreClient {
@@ -645,7 +690,7 @@ export class HeadrushCoreClient {
       if (Object.keys(params).length === 0) continue;
       const urlName = blockName2Url(blockName);
       try {
-        await this.request('PUT', `object-properties/Evil/Engine/Patch/${urlName}`, params);
+        await this.putBlockParams(urlName, params);
       } catch (err) {
         process.stderr.write(`Warning: could not set params for block "${blockName}": ${err}\n`);
       }
@@ -836,7 +881,7 @@ export class HeadrushCoreClient {
         process.stderr.write(`block ${blockName}: applying changes...\n`);
         const urlName = blockName2Url(blockName);
         try {
-          await this.request('PUT', `object-properties/Evil/Engine/Patch/${urlName}`, blockChanges);
+          await this.putBlockParams(urlName, blockChanges);
         } catch (err) {
           const msg = `could not update block "${blockName}": ${err}`;
           process.stderr.write(`Warning: ${msg}\n`);
@@ -1034,6 +1079,82 @@ export class HeadrushCoreClient {
     return this.moduleTypes;
   }
 
+  // ── Files & NAM models ──────────────────────────────────────────────────────
+
+  /** List file or folder names in a device directory (FileAccess.ls). fileType 0 = folders. */
+  async listFiles(dir: string, fileType: number): Promise<string[]> {
+    await this.ensureWebSocket();
+    const result = await this.methodCall<unknown>('Evil/API/FileAccess', 'ls', [dir, fileType]);
+    return Array.isArray(result) ? result.map(String) : [];
+  }
+
+  /**
+   * NAM model files on the device, as LoadedClone-ready paths
+   * (e.g. "Neural Amp Modeler/Tone 3000/Deluxe Reverb.nam").
+   */
+  async listNamModels(): Promise<string[]> {
+    const folders = await this.listFiles(NAM_ROOT, FILE_TYPE_FOLDER);
+    const out: string[] = [];
+    for (const folder of folders) {
+      const dir = `${NAM_ROOT}/${folder}`;
+      for (const file of await this.listFiles(dir, FILE_TYPE_NAM)) out.push(`${dir}/${file}`);
+    }
+    return out;
+  }
+
+  /** Whether the device is signed in to Tone 3000 (needed for search and download). */
+  async tone3000LoggedIn(): Promise<boolean> {
+    const resp = await this.request<SubtreeResp>('GET', 'subtree/Evil/API/Tone3000');
+    return (resp['/Evil/API/Tone3000']?.value?.isLoggedIn as boolean) ?? false;
+  }
+
+  /** Search Tone 3000 through the device's built-in client. */
+  async searchTones(
+    query: string,
+    opts: { gear?: ToneGear[]; page?: number; pageSize?: number } = {},
+  ): Promise<{ total: number; tones: Tone3000Tone[] }> {
+    const result = await this.tone3000<{ total: number; tones: Tone3000Tone[] }>('searchTones', [
+      JSON.stringify({
+        query,
+        page: opts.page ?? 1,
+        pageSize: opts.pageSize ?? 25,
+        filters: { gear: opts.gear ?? [], sizes: [] },
+      }),
+    ]);
+    return { total: result?.total ?? 0, tones: result?.tones ?? [] };
+  }
+
+  /** List the downloadable .nam models in a Tone 3000 tone (A2 first, then legacy A1). */
+  async fetchToneModels(toneId: number): Promise<Tone3000Model[]> {
+    const [a2, a1] = await Promise.all(
+      [2, 1].map((architecture) =>
+        this.tone3000<Omit<Tone3000Model, 'architecture'>[]>('fetchModels', [
+          JSON.stringify({ toneId, architecture }),
+        ])),
+    );
+    return [
+      ...(a2 ?? []).map((m) => ({ ...m, architecture: 'A2' as const })),
+      ...(a1 ?? []).map((m) => ({ ...m, architecture: 'A1' as const })),
+    ];
+  }
+
+  /**
+   * Download a Tone 3000 model onto the device as "Neural Amp Modeler/Tone 3000/<name>.nam".
+   * The device downloads asynchronously; this polls until the file appears.
+   * Returns the LoadedClone-ready path.
+   */
+  async downloadNamModel(model: { id: number; url: string }, name: string, timeoutMs = 60000): Promise<string> {
+    const fileName = sanitizeNamFileName(name);
+    const devicePath = `${NAM_ROOT}/${TONE3000_FOLDER}/${fileName}.nam`;
+    await this.tone3000<unknown>('downloadModelToDevice', [model.id, model.url, fileName], false);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if ((await this.listNamModels()).includes(devicePath)) return devicePath;
+      await sleep(1000);
+    }
+    throw new Error(`Timed out waiting for "${devicePath}" to appear on the device.`);
+  }
+
   /** Close the WebSocket connection. */
   close(): void {
     if (this.ws) {
@@ -1043,6 +1164,36 @@ export class HeadrushCoreClient {
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────────
+
+  /**
+   * Call a /Evil/API/Tone3000 method. Results come back as a JSON string wrapping
+   * { success, result?, errorMessage? }; throw on success=false.
+   */
+  private async tone3000<T>(method: string, args: unknown[], expectResult = true): Promise<T> {
+    await this.ensureWebSocket();
+    const raw = await this.methodCall<string>('Evil/API/Tone3000', method, args);
+    const parsed = (typeof raw === 'string' ? JSON.parse(raw) : raw) as
+      { success?: boolean; result?: T; errorMessage?: string } | undefined;
+    if (!parsed?.success) {
+      throw new Error(`Tone 3000 ${method} failed: ${parsed?.errorMessage || 'unknown error'}`);
+    }
+    return (expectResult ? parsed.result : undefined) as T;
+  }
+
+  /**
+   * PUT a block's params. File references (LoadedClone, IR) go first in their own request:
+   * loading a file resets some of the block's other params (observed on NAM: OutputMode
+   * reverted to Raw when sent together with LoadedClone), so those are applied after.
+   */
+  private async putBlockParams(urlName: string, params: Record<string, unknown>): Promise<void> {
+    const { files, rest } = splitFileParams(params);
+    const path = `object-properties/Evil/Engine/Patch/${urlName}`;
+    if (Object.keys(files).length > 0) {
+      await this.request('PUT', path, files);
+      if (Object.keys(rest).length > 0) await sleep(300);
+    }
+    if (Object.keys(rest).length > 0) await this.request('PUT', path, rest);
+  }
 
   /** Read Patch/Chain and decode occupied slots using the device's module-type table. */
   private async readChain(): Promise<{ chainValue: Record<string, unknown>; slots: ChainSlot[] }> {
@@ -1399,7 +1550,8 @@ export async function validateRigDefinition(rig: RigDefinition): Promise<Validat
     if (!knownSchemaKeys.has(schemaKey)) {
       errors.push(
         `Error: Unknown block type "${blockName}". ` +
-        `Block names must be from the 136 known types in docs/headrush/headrush-block-schemas.json.`,
+        `Block names must have a schema in docs/headrush/headrush-block-schemas.json ` +
+        `(import new firmware blocks with scripts/import-device-schemas.py).`,
       );
       continue; // skip param validation for unknown blocks
     }
@@ -1476,6 +1628,20 @@ export async function validateRigDefinition(rig: RigDefinition): Promise<Validat
 /** Convert block display name to URL path component: spaces → underscores. */
 export function blockName2Url(blockName: string): string {
   return blockName.replace(/ /g, '_');
+}
+
+/** Block params that reference a file on the device (clone/NAM model, IR). */
+const FILE_PARAM_RE = /^(LoadedClone|IR)2?$/;
+
+/** Split block params into file references and everything else (see putBlockParams). */
+export function splitFileParams(params: Record<string, unknown>): {
+  files: Record<string, unknown>;
+  rest: Record<string, unknown>;
+} {
+  const files: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(params)) (FILE_PARAM_RE.test(k) ? files : rest)[k] = v;
+  return { files, rest };
 }
 
 /** Decode occupied chain slots (1–14) from a Patch/Chain value object. */

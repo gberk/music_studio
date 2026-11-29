@@ -1,0 +1,334 @@
+{
+  "moduleType": 19,
+  "Neural_Amp_Modeler": {
+    "Balance": {
+      "type": "number",
+      "min": -100.0,
+      "max": 100.0,
+      "display_format": "%.0f",
+      "default": 0.5,
+      "verified": true
+    },
+    "Bass": {
+      "type": "number",
+      "min": 0.0,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.5,
+      "verified": true
+    },
+    "Bass2": {
+      "type": "number",
+      "min": 0.0,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.5,
+      "verified": true
+    },
+    "CalibrateInput": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "CalibrateInput2": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "Colour": {
+      "type": "integer",
+      "min": -1.0,
+      "max": 13.0,
+      "verified": true
+    },
+    "DoubleMode": {
+      "type": "boolean",
+      "options": [
+        "Stereo",
+        "Switch"
+      ],
+      "default": false,
+      "verified": true
+    },
+    "Doubling": {
+      "type": "boolean",
+      "options": [
+        "Single",
+        "Double"
+      ],
+      "default": false,
+      "verified": true
+    },
+    "EQ": {
+      "type": "boolean",
+      "default": true,
+      "verified": true
+    },
+    "EQ2": {
+      "type": "boolean",
+      "default": true,
+      "verified": true
+    },
+    "FileMissing": {
+      "type": "string",
+      "verified": true
+    },
+    "FileMissing2": {
+      "type": "string",
+      "verified": true
+    },
+    "Gate": {
+      "type": "boolean",
+      "default": true,
+      "verified": true
+    },
+    "Gate2": {
+      "type": "boolean",
+      "default": true,
+      "verified": true
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0.0,
+      "max": 2.0,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ],
+      "verified": true
+    },
+    "Input": {
+      "type": "number",
+      "min": -20.0,
+      "max": 20.0,
+      "display_format": "% .1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "Input2": {
+      "type": "number",
+      "min": -20.0,
+      "max": 20.0,
+      "display_format": "% .1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "LightMode": {
+      "type": "boolean",
+      "options": [
+        "Full",
+        "Lite"
+      ],
+      "default": false,
+      "verified": true
+    },
+    "LightMode2": {
+      "type": "boolean",
+      "options": [
+        "Full",
+        "Lite"
+      ],
+      "default": false,
+      "verified": true
+    },
+    "LoadedClone": {
+      "type": "string",
+      "file_type": 9,
+      "start_path": "Neural Amp Modeler",
+      "verified": true
+    },
+    "LoadedClone2": {
+      "type": "string",
+      "file_type": 9,
+      "start_path": "Neural Amp Modeler",
+      "verified": true
+    },
+    "Middle": {
+      "type": "number",
+      "min": 0.0,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.5,
+      "verified": true
+    },
+    "Middle2": {
+      "type": "number",
+      "min": 0.0,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.5,
+      "verified": true
+    },
+    "On": {
+      "type": "boolean",
+      "default": true,
+      "verified": true
+    },
+    "Output": {
+      "type": "number",
+      "min": -40.0,
+      "max": 40.0,
+      "display_format": "% .1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "Output2": {
+      "type": "number",
+      "min": -40.0,
+      "max": 40.0,
+      "display_format": "% .1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "OutputMode": {
+      "type": "integer",
+      "min": 0.0,
+      "max": 2.0,
+      "options": [
+        "Raw",
+        "Calibrated",
+        "Normalize"
+      ],
+      "verified": true
+    },
+    "OutputMode2": {
+      "type": "integer",
+      "min": 0.0,
+      "max": 2.0,
+      "options": [
+        "Raw",
+        "Calibrated",
+        "Normalize"
+      ],
+      "verified": true
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12.0,
+      "max": 12.0,
+      "display_format": "%.1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12.0,
+      "max": 12.0,
+      "display_format": "%.1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "PresetName": {
+      "type": "string",
+      "verified": true
+    },
+    "PresetName2": {
+      "type": "string",
+      "verified": true
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20.0,
+      "max": 16000.0,
+      "display_format": "%.0f Hz",
+      "default": 0.5,
+      "verified": true
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18.0,
+      "max": 18.0,
+      "display_format": "%.1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25.0,
+      "max": 1000.0,
+      "display_format": "%.0f Hz",
+      "default": 0.0,
+      "verified": true
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000.0,
+      "max": 16000.0,
+      "display_format": "%.0f Hz",
+      "default": 1.0,
+      "verified": true
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.0,
+      "verified": true
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 1.0,
+      "verified": true
+    },
+    "SltPhase": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "SltPhaseR": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "Threshold": {
+      "type": "number",
+      "min": -100.0,
+      "max": 0.0,
+      "display_format": "%.1f dB",
+      "default": 0.20000000298023224,
+      "verified": true
+    },
+    "Threshold2": {
+      "type": "number",
+      "min": -100.0,
+      "max": 0.0,
+      "display_format": "%.1f dB",
+      "default": 0.20000000298023224,
+      "verified": true
+    },
+    "Treble": {
+      "type": "number",
+      "min": 0.0,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.5,
+      "verified": true
+    },
+    "Treble2": {
+      "type": "number",
+      "min": 0.0,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.5,
+      "verified": true
+    },
+    "Width": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f",
+      "default": 1.0,
+      "verified": true
+    }
+  }
+}

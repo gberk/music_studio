@@ -59,6 +59,10 @@ rr rig backup [name]                     # export to vault (Rigs/<name>.md + .js
 rr rig push <file>                       # validate and push RigDefinition JSON, save to vault
 rr rig delete [--yes] <name|index>       # delete from device (vault backup kept)
 rr rig rename [--yes] <name> <new-name>  # rename on device and update vault files
+rr nam list [--json]                     # NAM model files on the device (LoadedClone paths)
+rr nam search <query> [--gear amp|amp-cab|pedal] [--limit n] [--json]  # search Tone 3000 via the device
+rr nam models <toneId> [--json]          # downloadable models in a Tone 3000 tone
+rr nam pull <toneId> <modelId> [--name <file>]  # download a model onto the device
 ```
 
 ## CLI Specifications

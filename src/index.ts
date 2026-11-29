@@ -44,6 +44,7 @@ import {
   cmdRigFootswitchClear,
   cmdRigFootswitchScene,
 } from './lib/rig.js';
+import { cmdNamList, cmdNamSearch, cmdNamModels, cmdNamPull } from './lib/nam.js';
 
 const program = new Command();
 
@@ -568,6 +569,45 @@ playback
   });
 
 // Rig Group (Headrush Core)
+// NAM Group
+const nam = program.command('nam').description('Neural Amp Modeler captures (device models, Tone 3000 search and download)');
+
+const namAction = <A extends unknown[]>(fn: (...args: A) => Promise<void>) =>
+  async (...args: A) => {
+    await fn(...args).catch((err: Error) => {
+      process.stderr.write(`Error: ${err.message}\n`);
+      process.exit(1);
+    });
+  };
+
+nam
+  .command('list')
+  .description('List NAM model files on the device (LoadedClone paths)')
+  .option('--json', 'Output JSON')
+  .action(namAction((opts: { json?: boolean }) => cmdNamList(opts)));
+
+nam
+  .command('search <query>')
+  .description('Search Tone 3000 for NAM captures via the device')
+  .option('--gear <types>', 'Comma-separated: amp, amp-cab, pedal, full-rig, ir, outboard, experimental')
+  .option('--limit <n>', 'Max results (default 10)')
+  .option('--json', 'Output JSON')
+  .action(namAction((query: string, opts: { gear?: string; limit?: string; json?: boolean }) =>
+    cmdNamSearch(query, opts)));
+
+nam
+  .command('models <toneId>')
+  .description('List downloadable models in a Tone 3000 tone')
+  .option('--json', 'Output JSON')
+  .action(namAction((toneId: string, opts: { json?: boolean }) => cmdNamModels(toneId, opts)));
+
+nam
+  .command('pull <toneId> <modelId>')
+  .description('Download a Tone 3000 model onto the device (Neural Amp Modeler/Tone 3000/)')
+  .option('--name <fileName>', 'File name on the device (default: the model name)')
+  .action(namAction((toneId: string, modelId: string, opts: { name?: string }) =>
+    cmdNamPull(toneId, modelId, opts)));
+
 const rig = program.command('rig').description('Rig Manager (Headrush Core — list, load, backup, push, delete, rename)');
 
 rig
