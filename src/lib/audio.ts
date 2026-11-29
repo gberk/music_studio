@@ -29,12 +29,14 @@ export class AudioManager {
   private demucsPath: string;
   private ffmpegPath: string;
   private pythonPath: string;
+  private transcribePythonPath: string;
 
   constructor(config: Config) {
     this.vaultPath = config.vaultPath;
     this.demucsPath = config.demucsPath || 'demucs';
     this.ffmpegPath = config.ffmpegPath || 'ffmpeg';
     this.pythonPath = config.pythonPath || 'python3';
+    this.transcribePythonPath = config.transcribePythonPath || this.pythonPath;
   }
 
   /**
@@ -232,6 +234,57 @@ export class AudioManager {
         }
       });
     });
+  }
+
+  /**
+   * Transcribe a monophonic audio file (typically a stem) into note events
+   * using librosa pYIN. Writes JSON to outPath and returns the parsed result.
+   */
+  async transcribe(
+    audioPath: string,
+    outPath: string,
+  ): Promise<{ engine?: string; notes: { start: number; end: number; midi: number }[]; duration: number }> {
+    const scriptPath = path.resolve(__dirname, '..', '..', 'scripts', 'transcribe.py');
+
+    const result = await new Promise<string>((resolve, reject) => {
+      let stdout = '';
+      let stderr = '';
+
+      const proc = spawn(this.transcribePythonPath, [scriptPath, audioPath], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+
+      proc.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); });
+      proc.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); });
+
+      proc.on('error', (err: NodeJS.ErrnoException) => {
+        if (err.code === 'ENOENT') {
+          reject(new Error(
+            `Python binary '${this.transcribePythonPath}' not found. Install librosa with: pip install librosa numpy`,
+          ));
+        } else {
+          reject(new Error(`Failed to spawn Python: ${err.message}`));
+        }
+      });
+
+      proc.on('close', (code: number | null) => {
+        if (code !== 0) {
+          reject(new Error(
+            `transcribe.py failed (exit code ${code})${stderr.trim() ? `: ${stderr.trim().split('\n').pop()}` : ''}`,
+          ));
+          return;
+        }
+        resolve(stdout.trim());
+      });
+    });
+
+    const parsed = JSON.parse(result) as {
+      engine?: string;
+      notes: { start: number; end: number; midi: number }[];
+      duration: number;
+    };
+    await fs.writeFile(outPath, JSON.stringify(parsed));
+    return parsed;
   }
 
   /**

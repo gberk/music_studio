@@ -354,11 +354,12 @@ function switchAddrFromSlot(slot: number): string {
 /**
  * Return true if this block should be excluded from --auto footswitch assignment.
  * Excluded categories: Amp (effectType 2), Cab (effectType 3),
- * Clone (moduleType 13–18: Amp Clone, Pedal Clone, SuperClone).
+ * Clone (Amp Clone, Pedal Clone, SuperClone, Neural Amp Modeler — matched by name, since
+ * module-type numbers shift between firmware versions).
  */
+const CLONE_BLOCK_RE = /^(Amp Clone|Pedal Clone|SuperClone|Neural Amp Modeler)( 2)?$/;
 function isExcludedFromAuto(slot: ChainSlot): boolean {
-  return slot.effectType === 2 || slot.effectType === 3 ||
-    (slot.moduleType >= 13 && slot.moduleType <= 18);
+  return slot.effectType === 2 || slot.effectType === 3 || CLONE_BLOCK_RE.test(slot.blockName);
 }
 
 /** Return the block name assigned to a footswitch slot, or null if unassigned. */

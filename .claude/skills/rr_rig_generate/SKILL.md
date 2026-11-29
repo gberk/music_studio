@@ -29,6 +29,25 @@ Default to routing `0` (S — single guitar series path) unless the description 
 
 Read `docs/headrush/amp-models.md` first. It lists all 53 Amp models, 15 Cab types, and 8 Mic types with one-line character descriptions and their raw integer `Type`/`CabType` values. Use this to pick the right model before reading the block schema.
 
+### 2b. Consider a NAM capture for the amp
+
+A Neural Amp Modeler (NAM) capture is often closer to a specific real amp than the built-in Amp models. Prefer one when the tone names a particular amp or record. All of this goes through the Headrush, which holds the Tone 3000 login:
+
+1. `rr nam list` shows the models already on the device. Reuse one if it fits.
+2. Otherwise, `rr nam search "<amp or song>" --gear amp --json` (or `--gear amp-cab`). Favor tones with many downloads, and A2 models over legacy A1. A song-named pack can be worth a look, but read its description: some are pedal captures (for example a fixed wah), not amps.
+3. `rr nam models <toneId>` lists the models; `rr nam pull <toneId> <modelId> --name "<short name>"` downloads one and prints its `LoadedClone` path.
+
+Block rules (schema: `docs/headrush/block-schemas/Clone/Neural_Amp_Modeler.json`):
+
+- `"LoadedClone": "Neural Amp Modeler/Tone 3000/<name>.nam"`, exactly as `rr nam list` or `rr nam pull` prints it.
+- `gear: "amp"` captures are amp only, so put an `IR` or `IR (1024)` block right after the NAM block. `amp-cab` and `full-rig` captures already include the cab: no IR.
+- Set `"tails": false` on the chain. The device disables Tails while a NAM block is in the chain.
+- Values are normalized 0–1 across the schema's display range: `Input` 0.5 = 0 dB (range ±20 dB), `Output` 0.5 = 0 dB (±40 dB), `Bass`/`Middle`/`Treble` 0.5 = 5 of 10, `Threshold` 0.3 = −70 dB (range −100 to 0 dB).
+- `"OutputMode": 2` (Normalize) evens out loudness between captures; `"Gate": true` uses the block's own gate, so no separate Gate block is needed.
+- For IRs, `Impulse Responses/Choptones/` and `Impulse Responses/User/` on the device hold 4x12 and other cabs; set both `IR` (path) and `IRName` (file name without `.wav`).
+
+Reference rigs on the device: "Garcia Trio Wolf" (Twin Reverb NAM → IR), "Garcia Trio Tiger" (Deluxe Reverb NAM → IR), "Money for Nothing" (cocked Black Wah → JCM800 NAM → 4x12 IR).
+
 ### 3. Read block schemas
 
 For each block you plan to use, read its schema file at `docs/headrush/block-schemas/{Category}/{BlockName}.json`. This gives you:
@@ -48,10 +67,10 @@ Produce a JSON object with only `name`, `chain`, and `blocks`. The CLI fills all
     "routing": 0,
     "isStereo": true,
     "slots": [
-      { "slot": 1, "moduleType": 67, "blockName": "Gate",  "effectType": 0, "on": true },
+      { "slot": 1, "moduleType": 55, "blockName": "Gate",  "effectType": 0, "on": true },
       { "slot": 2, "moduleType": 1,  "blockName": "Amp",   "effectType": 0, "on": true },
       { "slot": 3, "moduleType": 7,  "blockName": "Cab",   "effectType": 0, "on": true },
-      { "slot": 4, "moduleType": 93, "blockName": "Chorus","effectType": 0, "on": true }
+      { "slot": 4, "moduleType": 105, "blockName": "Chorus","effectType": 0, "on": true }
     ]
   },
   "blocks": {
@@ -104,7 +123,7 @@ Produce a JSON object with only `name`, `chain`, and `blocks`. The CLI fills all
 
 **Block parameter values** — flat key/value pairs. Values are normalized 0–1 device-internal units — **not** display-unit values (Hz, dB, ms) and **not** typed node wrappers (`{type, value}`). The schema files document display-unit ranges for human orientation (so you know what 0.5 means in context); do not use those values directly. The format in vault rig files (`~/Obsidian/Music_Studio/Rigs/*.json`) is the canonical reference.
 
-**`moduleType`** — read from the `moduleType` field at the top of each block's schema file. Do not read `headrush-api.md` for this.
+**`moduleType`** — read from the `moduleType` field at the top of each block's schema file. Do not read `headrush-api.md` for this. `blockName` is authoritative: module-type numbers are firmware-specific, so `rr rig push` re-resolves each slot's number from its name against the device's live table and warns if the stored number was stale.
 
 **Amp/cab selection** — use the `Type` integer from `amp-models.md` directly as the block param value (it is already a device-internal integer, not normalized).
 

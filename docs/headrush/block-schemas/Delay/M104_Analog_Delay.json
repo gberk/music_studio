@@ -1,5 +1,5 @@
 {
-  "moduleType": 243,
+  "moduleType": 247,
   "M104_Analog_Delay": {
     "DelayFdbk": {
       "type": "number",

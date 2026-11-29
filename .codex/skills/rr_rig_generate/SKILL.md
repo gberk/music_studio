@@ -26,6 +26,25 @@ Default to routing `0` (`S`, single guitar series path) unless the user explicit
 
 If the rig uses an Amp or Cab block, read `docs/headrush/amp-models.md` before the block schema. Use its raw integer `Type`, `CabType`, and `Mic` values directly; these are device enum values, not normalized 0-1 values.
 
+### 2b. Consider a NAM capture for the amp
+
+A Neural Amp Modeler (NAM) capture is often closer to a specific real amp than the built-in Amp models. Prefer one when the tone names a particular amp or record. All of this goes through the Headrush, which holds the Tone 3000 login:
+
+1. `rr nam list` shows the models already on the device. Reuse one if it fits.
+2. Otherwise, `rr nam search "<amp or song>" --gear amp --json` (or `--gear amp-cab`). Favor tones with many downloads, and A2 models over legacy A1. A song-named pack can be worth a look, but read its description: some are pedal captures (for example a fixed wah), not amps.
+3. `rr nam models <toneId>` lists the models; `rr nam pull <toneId> <modelId> --name "<short name>"` downloads one and prints its `LoadedClone` path.
+
+Block rules (schema: `docs/headrush/block-schemas/Clone/Neural_Amp_Modeler.json`):
+
+- `"LoadedClone": "Neural Amp Modeler/Tone 3000/<name>.nam"`, exactly as `rr nam list` or `rr nam pull` prints it.
+- `gear: "amp"` captures are amp only, so put an `IR` or `IR (1024)` block right after the NAM block. `amp-cab` and `full-rig` captures already include the cab: no IR.
+- Set `"tails": false` on the chain. The device disables Tails while a NAM block is in the chain.
+- Values are normalized 0–1 across the schema's display range: `Input` 0.5 = 0 dB (range ±20 dB), `Output` 0.5 = 0 dB (±40 dB), `Bass`/`Middle`/`Treble` 0.5 = 5 of 10, `Threshold` 0.3 = −70 dB (range −100 to 0 dB).
+- `"OutputMode": 2` (Normalize) evens out loudness between captures; `"Gate": true` uses the block's own gate, so no separate Gate block is needed.
+- For IRs, `Impulse Responses/Choptones/` and `Impulse Responses/User/` on the device hold 4x12 and other cabs; set both `IR` (path) and `IRName` (file name without `.wav`).
+
+Reference rigs on the device: "Garcia Trio Wolf" (Twin Reverb NAM → IR), "Garcia Trio Tiger" (Deluxe Reverb NAM → IR), "Money for Nothing" (cocked Black Wah → JCM800 NAM → 4x12 IR).
+
 ### 3. Read Block Schemas
 
 Use `docs/headrush/block-schemas/index.md` to identify valid blocks. For each selected block, read:
@@ -60,10 +79,10 @@ Example:
     "routing": 0,
     "isStereo": true,
     "slots": [
-      { "slot": 1, "moduleType": 67, "blockName": "Gate", "effectType": 0, "on": true },
+      { "slot": 1, "moduleType": 55, "blockName": "Gate", "effectType": 0, "on": true },
       { "slot": 2, "moduleType": 1, "blockName": "Amp", "effectType": 0, "on": true },
       { "slot": 3, "moduleType": 7, "blockName": "Cab", "effectType": 0, "on": true },
-      { "slot": 4, "moduleType": 93, "blockName": "Chorus", "effectType": 0, "on": true }
+      { "slot": 4, "moduleType": 105, "blockName": "Chorus", "effectType": 0, "on": true }
     ]
   },
   "blocks": {
@@ -113,7 +132,7 @@ Example:
 
 `chain.isStereo`: Use `true` for most clean, ambient, modulation, and stereo delay rigs. Use `false` for intentionally mono rigs.
 
-`chain.slots`: `slot` is 1-indexed from 1 to 14. `moduleType` comes from the top-level `moduleType` field in the block schema. `blockName` matches the schema filename display name. Leave `effectType` as `0` unless repo docs say otherwise.
+`chain.slots`: `slot` is 1-indexed from 1 to 14. `moduleType` comes from the top-level `moduleType` field in the block schema. `blockName` matches the schema filename display name. Leave `effectType` as `0` unless repo docs say otherwise. `blockName` is authoritative: module-type numbers are firmware-specific, so `rr rig push` re-resolves each slot's number from its name against the device's live table and warns if the stored number was stale.
 
 Block parameter values: Use flat key/value pairs. Most continuous values are normalized 0-1 device-internal values, not display units such as Hz, dB, or ms, and not typed wrappers like `{"type": 0, "value": ...}`. Respect enum and integer values documented by schema files or `amp-models.md`.
 

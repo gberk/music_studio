@@ -1,0 +1,242 @@
+{
+  "moduleType": 41,
+  "Flora_Verb": {
+    "Bloom": {
+      "type": "integer",
+      "min": 0.0,
+      "max": 21.0,
+      "options": [
+        "Classic",
+        "Ambience 1",
+        "Ambience 2",
+        "Chamber 1",
+        "Chamber 2",
+        "Room 1",
+        "Room 2",
+        "Hall 1",
+        "Hall 2",
+        "Plate 1",
+        "Plate 2",
+        "Church",
+        "Cathedral",
+        "Mod 1",
+        "Mod 2",
+        "Mod 3",
+        "Non-Lin 1",
+        "Non-Lin 2",
+        "Outdoor 1",
+        "Outdoor 2",
+        "Reverse 1",
+        "Reverse 2"
+      ],
+      "verified": true
+    },
+    "Colour": {
+      "type": "integer",
+      "min": -1.0,
+      "max": 13.0,
+      "verified": true
+    },
+    "Duck": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 0.0,
+      "verified": true
+    },
+    "High-Cut": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 1.0,
+      "verified": true
+    },
+    "In-Bus": {
+      "type": "integer",
+      "min": 0.0,
+      "max": 2.0,
+      "options": [
+        "Both",
+        "Main",
+        "Alt"
+      ],
+      "verified": true
+    },
+    "Low-Cut": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 0.0,
+      "verified": true
+    },
+    "Mix": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 0.3499999940395355,
+      "verified": true
+    },
+    "On": {
+      "type": "boolean",
+      "default": true,
+      "verified": true
+    },
+    "PostGain": {
+      "type": "number",
+      "min": -12.0,
+      "max": 12.0,
+      "display_format": "%.1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "Pre-Delay": {
+      "type": "number",
+      "min": 0.0,
+      "max": 1000.0,
+      "display_format": "%.0f ms",
+      "default": 0.0,
+      "verified": true
+    },
+    "Pre-Delay_Synced": {
+      "type": "integer",
+      "min": 0.0,
+      "max": 11.0,
+      "options": [
+        "-",
+        "0",
+        "1/32",
+        "1/16T",
+        "1/32D",
+        "1/16",
+        "1/8T",
+        "1/16D",
+        "1/8",
+        "1/4T",
+        "1/8D",
+        "1/4"
+      ],
+      "verified": true
+    },
+    "PreGain": {
+      "type": "number",
+      "min": -12.0,
+      "max": 12.0,
+      "display_format": "%.1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "PresetName": {
+      "type": "string",
+      "verified": true
+    },
+    "Seed": {
+      "type": "integer",
+      "min": 0.0,
+      "max": 7.0,
+      "options": [
+        "Neutral",
+        "Soft",
+        "Aura",
+        "Atmo",
+        "Shimmer",
+        "Shadow",
+        "Clang",
+        "Reverse"
+      ],
+      "verified": true
+    },
+    "SltEQF": {
+      "type": "number",
+      "min": 20.0,
+      "max": 16000.0,
+      "display_format": "%.0f Hz",
+      "default": 0.5,
+      "verified": true
+    },
+    "SltEQG": {
+      "type": "number",
+      "min": -18.0,
+      "max": 18.0,
+      "display_format": "%.1f dB",
+      "default": 0.5,
+      "verified": true
+    },
+    "SltEQHP": {
+      "type": "number",
+      "min": 25.0,
+      "max": 1000.0,
+      "display_format": "%.0f Hz",
+      "default": 0.0,
+      "verified": true
+    },
+    "SltEQLP": {
+      "type": "number",
+      "min": 1000.0,
+      "max": 16000.0,
+      "display_format": "%.0f Hz",
+      "default": 1.0,
+      "verified": true
+    },
+    "SltEQOn": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "SltEQQ": {
+      "type": "number",
+      "min": 0.20000000298023224,
+      "max": 10.0,
+      "display_format": "%.1f",
+      "default": 0.0,
+      "verified": true
+    },
+    "SltMix": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 1.0,
+      "verified": true
+    },
+    "SltPhase": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "SltPhaseR": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "Sync": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "Tails": {
+      "type": "boolean",
+      "default": false,
+      "verified": true
+    },
+    "Time": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 0.6000000238418579,
+      "verified": true
+    },
+    "Width": {
+      "type": "number",
+      "min": 0.0,
+      "max": 100.0,
+      "display_format": "%.0f %%",
+      "default": 1.0,
+      "verified": true
+    }
+  }
+}

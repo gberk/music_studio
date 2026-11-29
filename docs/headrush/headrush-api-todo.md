@@ -90,7 +90,7 @@ We captured `labels` (footswitch label strings) and `RigCurPedalAB` on `/Evil/En
 - [x] **Confirm FootSwitch is rig-scoped** — confirmed. Different rig has completely different switch assignments and scene data. Must be exported/restored with rig.
 - [ ] **Confirm B-bank behavior on Core** — Core has 5 physical switches; API exposes 10. Hypothesis: switches 6–10 = B bank via hold. Needs live test.
 - [x] **Looper API** — confirmed no API exists. The looper is a dedicated hardware feature that does not appear in the object tree even with the looper UI open. CLI control of the looper is not possible via this API.
-- [ ] **Looper block (FX-Loop)** — `moduleType=271` (FX-Loop) is the FX loop send/return block, distinct from the hardware looper. Load a rig with FX-Loop in the chain to capture its properties.
+- [ ] **Looper block (FX-Loop)** — `moduleType=277` (FX-Loop, firmware 5.2.0) is the FX loop send/return block, distinct from the hardware looper. Load a rig with FX-Loop in the chain to capture its properties.
 
 ---
 

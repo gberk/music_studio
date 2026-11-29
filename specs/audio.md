@@ -5,7 +5,8 @@ rr audio download <songTitle> <url>
 rr audio split [--model 4-stem|6-stem] [--force] <songTitle> <file>
 rr audio mix [--mute <stems>] <stemsDir>
 rr audio analyze [--json] <filePath>
-rr audio process [--file <path>] [--model <model>] [--mute <stems>] [--force] <songTitle>
+rr audio process [--file <path>] [--model <model>] [--mute <stems>] [--force] [songTitle]
+rr audio batch [--model <model>] [--mute <stems>] [--force] <url|title=url...>
 rr audio sync
 rr audio migrate-assets [--dry-run]
 ```
@@ -123,12 +124,12 @@ Detects the BPM and musical key of an audio file using librosa.
 - Delegates to `scripts/analyze.py` via a child process.
 - If the Python binary is not found, or if the script exits non-zero, or if its output cannot be parsed, the command returns `{ bpm: 0, key: "Unknown" }` with a warning on stderr rather than failing.
 
-## `rr audio process [--file <path>] [--model <model>] [--mute <stems>] [--force] <songTitle>`
+## `rr audio process [--file <path>] [--model <model>] [--mute <stems>] [--force] [songTitle]`
 
 Runs the complete audio processing pipeline for a song in one call.
 
 **Arguments:**
-- `<songTitle>` — vault song title; the song note must already exist
+- `[songTitle]` — vault song title; if omitted, `--file` must be a URL and the title is read with `yt-dlp --print "%(title)s" --no-playlist <url>`
 
 **Options:**
 - `--file <path>` — input audio file path or URL (required); if the value starts with `http`, the file is downloaded first via yt-dlp
@@ -136,11 +137,12 @@ Runs the complete audio processing pipeline for a song in one call.
 - `--mute <stems>` — stems to mute in the backing track; default: `guitar,vocals`
 - `--force` — overwrite existing stems
 
-**Requires:** song note to exist in vault; yt-dlp (if URL), demucs, Python/librosa, ffmpeg
+**Requires:** song note to exist in vault when `[songTitle]` is supplied; yt-dlp (if URL or deriving title), demucs, Python/librosa, ffmpeg
 
 **stdout:** JSON object:
 ```json
 {
+  "title": "SongName",
   "stemsDir": "/absolute/path/to/Assets/Audio/SongName",
   "backingPath": "/absolute/path/to/Assets/Audio/SongName/backing.mp3"
 }
@@ -153,15 +155,58 @@ Runs the complete audio processing pipeline for a song in one call.
 - 1 — config not found, song not found in vault, or `--file` not provided
 
 **Pipeline:**
-1. Download — if `--file` is a URL, download via yt-dlp to `Assets/Audio/{SongName}/raw.mp3`
-2. Split — separate audio into stems using demucs
-3. Analyze — detect BPM and key using librosa
-4. Mix — sum unmuted stems into `backing.mp3`
-5. Update vault — write to song frontmatter: `bpm`, `key`, `full_mix` (vault-relative path to input), `backing` (vault-relative path to backing), `stems_dir` (vault-relative path to stems directory)
+1. Resolve title — if `[songTitle]` is omitted, read the remote title and create a Song note with `artist: "Unknown"` if needed
+2. Download — if `--file` is a URL, download via yt-dlp to `Assets/Audio/{SongName}/raw.mp3`
+3. Split — separate audio into stems using demucs
+4. Analyze — detect BPM and key using librosa
+5. Mix — sum unmuted stems into `backing.mp3`
+6. Update vault — write to song frontmatter: `bpm`, `key`, `full_mix` (vault-relative path to input), `backing` (vault-relative path to backing), `stems_dir` (vault-relative path to stems directory), and `link` for URL inputs
 
 **Notes:**
 - All five stages always run in sequence. There is no way to skip individual stages via `process`; use the individual subcommands instead.
 - Analysis failures (Python not available) produce `bpm: 0, key: "Unknown"` in the vault rather than aborting the pipeline.
+- When `[songTitle]` is supplied and the Song note does not exist, the command exits 1. Auto-creation only happens when the title is derived from a URL.
+
+## `rr audio batch [--model <model>] [--mute <stems>] [--force] <url|title=url...>`
+
+Processes multiple URLs sequentially by invoking the same one-song workflow used by `rr audio process`.
+
+**Arguments:**
+- `<url|title=url...>` — one or more URLs supported by yt-dlp; use `Title=https://...` to provide a custom title for an item
+
+**Options:**
+- `--model <model>` — demucs model; default: `6-stem`
+- `--mute <stems>` — stems to mute in the backing track; default: `guitar,vocals`
+- `--force` — overwrite existing stems
+
+**stdout:** JSON summary object:
+```json
+{
+  "processed": 2,
+  "succeeded": 1,
+  "failed": 1,
+  "results": [
+    {
+      "url": "https://example.test/song",
+      "title": "SongName",
+      "status": "succeeded",
+      "stemsDir": "/absolute/path/to/Assets/Audio/SongName",
+      "backingPath": "/absolute/path/to/Assets/Audio/SongName/backing.mp3"
+    }
+  ]
+}
+```
+
+**stderr:** progress from each `rr audio process` run and per-track errors
+
+**Exit codes:**
+- 0 — all URLs succeeded
+- 1 — config not found or one or more URLs failed
+
+**Notes:**
+- The URL argument list is the queue. There is no persistent queue file or database.
+- Items without an explicit title derive the title with `yt-dlp`; items written as `Title=URL` pass the title to `rr audio process`.
+- A failure for one URL is recorded in the summary and does not stop later URLs.
 
 ## `rr audio sync`
 
